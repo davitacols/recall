@@ -292,6 +292,11 @@ class Blocker(models.Model):
     organization = models.ForeignKey(Organization, on_delete=models.CASCADE, db_index=True)
     conversation = models.ForeignKey(Conversation, on_delete=models.CASCADE, related_name='blockers')
     sprint = models.ForeignKey(Sprint, on_delete=models.SET_NULL, null=True, blank=True, related_name='blockers')
+    project = models.ForeignKey(Project, on_delete=models.SET_NULL, null=True, blank=True, related_name='blockers')
+    resolution_decision = models.ForeignKey(
+        'decisions.Decision', on_delete=models.SET_NULL, null=True, blank=True, related_name='resolved_blockers',
+    )
+    resolution_notes = models.TextField(blank=True, null=True)
     
     title = models.CharField(max_length=255)
     description = models.TextField()

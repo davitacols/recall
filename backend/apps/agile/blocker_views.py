@@ -3,8 +3,10 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 from django.shortcuts import get_object_or_404
+from django.db import transaction
 from .models import Blocker
 from apps.organizations.models import User
+from apps.organizations.permissions import Permission, has_project_permission
 
 
 def _resolve_blocker_assignee(request, data, current_assignee_id=None):
@@ -59,8 +61,16 @@ def blockers_list(request):
 
 @api_view(['GET', 'PUT', 'DELETE'])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def blocker_detail(request, pk):
-    blocker = get_object_or_404(Blocker, pk=pk, organization=request.user.organization)
+    blockers = Blocker.objects.filter(organization=request.user.organization)
+    if request.method != 'GET':
+        blockers = blockers.select_for_update()
+    blocker = get_object_or_404(blockers, pk=pk)
+    if request.method != 'GET' and blocker.project_id and not has_project_permission(
+        request.user, Permission.EDIT_ISSUE.value, blocker.project_id,
+    ):
+        return Response({'error': 'Permission denied for this project'}, status=status.HTTP_403_FORBIDDEN)
     
     if request.method == 'GET':
         return Response({
@@ -89,7 +99,7 @@ def blocker_detail(request, pk):
         if request.data.get('status') == 'resolved' and not blocker.resolved_at:
             from django.utils import timezone
             blocker.resolved_at = timezone.now()
-        blocker.save()
+        blocker.save(update_fields=['title', 'description', 'status', 'blocker_type', 'assigned_to', 'resolved_at'])
         return Response({'message': 'Blocker updated'})
     
     elif request.method == 'DELETE':

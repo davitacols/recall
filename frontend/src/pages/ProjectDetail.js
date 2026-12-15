@@ -247,6 +247,9 @@ export default function ProjectDetail() {
         subtitle={project.description || ""}
         actions={
           <>
+            <Link className="atlas-btn atlas-btn--default" to={`/projects/${projectId}/delivery`}>
+              Delivery
+            </Link>
             <Button appearance="subtle" iconBefore={<PencilIcon style={{ width: 14, height: 14 }} />} onClick={openEdit}>
               Edit
             </Button>

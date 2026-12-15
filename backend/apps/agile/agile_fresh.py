@@ -1373,11 +1373,19 @@ def resolve_blocker(request, blocker_id):
     
     try:
         blocker = Blocker.objects.get(id=blocker_id, organization=request.user.organization)
-        if blocker.sprint and blocker.sprint.project_id and not has_project_permission(request.user, Permission.EDIT_SPRINT.value, blocker.sprint.project_id):
+        if blocker.sprint and blocker.sprint.project_id:
+            allowed = has_project_permission(request.user, Permission.EDIT_SPRINT.value, blocker.sprint.project_id)
+        else:
+            allowed = not blocker.project_id or has_project_permission(
+                request.user, Permission.EDIT_ISSUE.value, blocker.project_id,
+            )
+        if not allowed:
             return Response({'error': 'Permission denied for this project'}, status=403)
-        blocker.status = 'resolved'
-        blocker.resolved_at = timezone.now()
-        blocker.save()
+        updated = Blocker.objects.filter(pk=blocker.id).exclude(status='resolved').update(
+            status='resolved', resolved_at=timezone.now(),
+        )
+        if not updated:
+            return Response({'message': 'Blocker resolved'})
 
         recipients = {}
         if blocker.blocked_by_id and blocker.blocked_by_id != request.user.id:

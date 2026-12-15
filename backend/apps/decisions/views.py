@@ -257,6 +257,20 @@ def decisions(request):
             except Exception:
                 sprint_id = None
 
+        project = None
+        raw_project_id = data.get('project_id')
+        if raw_project_id not in (None, ''):
+            from apps.agile.models import Project
+
+            project_id = str(raw_project_id)
+            if not project_id.isascii() or not project_id.isdecimal() or len(project_id) > 18:
+                return Response({'error': 'Invalid project_id'}, status=400)
+            project = Project.objects.filter(
+                id=project_id, organization=request.user.organization,
+            ).first()
+            if project is None:
+                return Response({'error': 'Project not found'}, status=404)
+
         # "Before-you-decide" lineage: validate any informed_by_decisions ids
         # against the user's org so we never persist cross-tenant references.
         informed_by_raw = data.get('informed_by_decisions') or []
@@ -288,6 +302,7 @@ def decisions(request):
             impact_level=impact_level,
             decision_maker=request.user,
             sprint_id=sprint_id,
+            project=project,
         )
         try:
             Decision._meta.get_field('informed_by_decisions')

@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowLeftIcon,
   BoltIcon,
@@ -43,6 +43,10 @@ const DEBOUNCE_MS = 450;
 
 export default function CreateDecision() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const projectId = searchParams.get("project");
+  const conversationId = searchParams.get("conversation");
+  const deliveryPath = /^[1-9]\d*$/.test(projectId || "") ? `/projects/${projectId}/delivery` : null;
   const toast = useToast?.() || { success: () => {}, error: () => {} };
   const agentDock = useAgentDock();
 
@@ -132,6 +136,8 @@ export default function CreateDecision() {
         rationale: form.rationale.trim(),
         impact_level: form.impact_level,
         informed_by_decisions: Object.keys(acknowledged).map((id) => Number(id)),
+        ...(deliveryPath ? { project_id: projectId } : {}),
+        ...(deliveryPath && /^[1-9]\d*$/.test(conversationId || "") ? { conversation_id: conversationId } : {}),
       };
       const { data } = await api.post("/api/decisions/", payload);
       const newId = data?.id || data?.data?.id;
@@ -139,7 +145,7 @@ export default function CreateDecision() {
       if (newId) navigate(`/decisions/${newId}`);
       else navigate("/decisions");
     } catch (err) {
-      setError(err?.response?.data?.detail || err?.message || "Could not create decision.");
+      setError(err?.response?.data?.detail || err?.response?.data?.error || err?.message || "Could not create decision.");
     } finally {
       setSubmitting(false);
     }
@@ -165,7 +171,7 @@ export default function CreateDecision() {
           <Breadcrumb
             items={[
               { label: "Knoledgr", to: "/" },
-              { label: "Decisions", to: "/decisions" },
+              deliveryPath ? { label: "Delivery", to: deliveryPath } : { label: "Decisions", to: "/decisions" },
               { label: "New decision" },
             ]}
           />

@@ -10,6 +10,7 @@ from . import (
     ml_endpoints,
     sprint_views,
     blocker_views,
+    delivery_views,
     retrospective_views,
     kanban_views,
 )
@@ -18,6 +19,10 @@ urlpatterns = [
     # Projects
     path('projects/', agile_fresh.projects, name='projects'),
     path('projects/<int:project_id>/', agile_fresh.project_detail, name='project_detail'),
+    path('projects/<int:project_id>/delivery/', delivery_views.delivery, name='project_delivery'),
+    path('projects/<int:project_id>/delivery/options/', delivery_views.delivery_options, name='project_delivery_options'),
+    path('projects/<int:project_id>/delivery/blockers/<int:blocker_id>/', delivery_views.update_blocker,
+         name='project_delivery_blocker'),
     path('projects/<int:project_id>/delete/', agile_fresh.delete_project, name='delete_project'),
     path('projects/<int:project_id>/sprints/', agile_fresh.sprints, name='sprints'),
     path('projects/<int:project_id>/issues/', agile_fresh.issues, name='issues'),

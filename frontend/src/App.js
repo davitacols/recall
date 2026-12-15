@@ -71,6 +71,7 @@ const PartnerInbox = lazy(() => import("./pages/PartnerInbox"));
 const PrivacyEnterprise = lazy(() => import("./pages/PrivacyEnterprise"));
 const Profile = lazy(() => import("./pages/Profile"));
 const ProjectDetail = lazy(() => import("./pages/ProjectDetail"));
+const ProjectDelivery = lazy(() => import("./pages/ProjectDelivery"));
 const ProjectManagement = lazy(() => import("./pages/ProjectManagement"));
 const ProjectRoadmap = lazy(() => import("./pages/ProjectRoadmap"));
 const Projects = lazy(() => import("./pages/Projects"));
@@ -245,6 +246,7 @@ const APP_ROUTES = [
   { path: "/decision-proposals", element: <DecisionProposals /> },
   { path: "/projects", element: <Projects /> },
   { path: "/projects/:projectId", element: <ProjectDetail /> },
+  { path: "/projects/:projectId/delivery", element: <ProjectDelivery /> },
   { path: "/projects/:projectId/manage", element: <ProjectManagement /> },
   { path: "/projects/:projectId/roadmap", element: <ProjectRoadmap /> },
   { path: "/projects/:projectId/backlog", element: <Backlog /> },

@@ -330,7 +330,7 @@ export default function UnifiedDashboard() {
     <div className="dash">
       <header className="dash-hero">
         <div className="dash-hero-left">
-          <p className="dash-hero-date">
+          <p className="dash-hero-date"><span className="edition-kicker">The workspace journal</span><span aria-hidden="true"> / </span>
             {new Date().toLocaleDateString(undefined, {
               weekday: "short",
               month: "short",
@@ -338,7 +338,7 @@ export default function UnifiedDashboard() {
             })}
           </p>
           <h1 className="dash-hero-title">
-            {isNewWorkspace ? `Welcome, ${firstName || "there"}` : "What did we decide, and why?"}
+            {isNewWorkspace ? `Welcome, ${firstName || "there"}` : "Good decisions deserve a memory."}
           </h1>
           {isNewWorkspace ? (
             <p className="dash-hero-summary">
@@ -409,6 +409,7 @@ export default function UnifiedDashboard() {
           )}
         </div>
         <div className="dash-hero-side">
+          <span className="dash-side-label">The reasoning matters.</span>
           {!isNewWorkspace ? (
             <Link
               to="/decisions"

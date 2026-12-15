@@ -6,6 +6,7 @@ import React from "react";
 export default function EmptyState({ icon, title, description, primaryAction, secondaryAction, style, children }) {
   return (
     <div
+      className="edition-empty"
       style={{
         display: "flex",
         flexDirection: "column",
@@ -22,17 +23,17 @@ export default function EmptyState({ icon, title, description, primaryAction, se
       }}
     >
       {icon ? (
-        <div style={{ width: 64, height: 64, color: "var(--n70)", marginBottom: 16 }}>
+        <div className="edition-empty-icon">
           {icon}
         </div>
       ) : null}
       {title ? (
-        <h3 style={{ fontSize: 20, fontWeight: 500, color: "var(--app-text)", margin: 0 }}>
+        <h3 style={{ fontSize: 26, fontWeight: 400, fontFamily: "var(--font-editorial)", color: "var(--app-text)", margin: 0 }}>
           {title}
         </h3>
       ) : null}
       {description ? (
-        <p style={{ marginTop: 8, fontSize: 14, color: "var(--app-muted)", lineHeight: 1.4286 }}>
+        <p style={{ marginTop: 8, fontSize: 14, color: "var(--app-muted)", lineHeight: 1.7 }}>
           {description}
         </p>
       ) : null}

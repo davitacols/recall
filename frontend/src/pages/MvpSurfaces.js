@@ -58,7 +58,7 @@ function Metric({ icon: Icon, label, value, helper, tone, palette }) {
   return (
     <article className="ui-card-lift ui-smooth" style={{ border: `1px solid ${palette.border}`, background: palette.cardAlt, borderRadius: 18, padding: 16, display: "grid", gap: 10 }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-        <span style={{ width: 40, height: 40, borderRadius: 14, display: "grid", placeItems: "center", background: `${tone || palette.info}18`, color: tone || palette.info }}>
+        <span style={{ width: 40, height: 40, borderRadius: 14, display: "grid", placeItems: "center", background: `color-mix(in srgb, ${tone || palette.info} 10%, transparent)`, color: tone || palette.info }}>
           <Icon style={{ width: 18, height: 18 }} />
         </span>
         <strong style={{ fontSize: 26, lineHeight: 1, color: palette.text }}>{value}</strong>
@@ -75,7 +75,7 @@ function StatusPill({ value, palette }) {
   const normalized = String(value || "open").replaceAll("_", " ");
   const tone = normalized.includes("high") || normalized.includes("overdue") ? palette.danger : normalized.includes("medium") ? palette.warn : palette.info;
   return (
-    <span style={{ display: "inline-flex", borderRadius: 999, padding: "5px 9px", fontSize: 11, fontWeight: 800, textTransform: "capitalize", color: tone, background: `${tone}15`, border: `1px solid ${tone}30` }}>
+    <span style={{ display: "inline-flex", borderRadius: 999, padding: "5px 9px", fontSize: 11, fontWeight: 800, textTransform: "capitalize", color: tone, background: `color-mix(in srgb, ${tone} 9%, transparent)`, border: `1px solid color-mix(in srgb, ${tone} 20%, transparent)` }}>
       {normalized}
     </span>
   );
@@ -97,7 +97,7 @@ function DataRow({ title, meta, href, right, palette }) {
 
 function ErrorBanner({ message, palette }) {
   if (!message) return null;
-  return <div style={{ border: `1px solid ${palette.danger}35`, background: `${palette.danger}12`, color: palette.danger, borderRadius: 16, padding: 12, fontSize: 13 }}>{message}</div>;
+  return <div style={{ border: "1px solid var(--app-danger)", background: "var(--app-danger-soft)", color: palette.danger, borderRadius: 16, padding: 12, fontSize: 13 }}>{message}</div>;
 }
 
 function getJourneyMapData(journey) {

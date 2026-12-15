@@ -299,7 +299,7 @@ export default function Homepage() {
   const tryLink = (route) => (user ? route : appEntryHref);
 
   return (
-    <div className="hp" ref={revealRef}>
+    <div className="hp edition-public" ref={revealRef}>
       <header className={`hp-header ${isScrolled ? "hp-header-scrolled" : ""}`}>
         <div className="hp-container hp-header-row">
           <div className="hp-header-identity">
@@ -343,14 +343,14 @@ export default function Homepage() {
                 </Link>
               </motion.div>
               <motion.h1 variants={rise(reduceMotion)}>
-                The commit says what.
+                Great teams remember
                 <br />
-                <span className="hp-hero-accent">Keep the why with it.</span>
+                <span className="hp-hero-accent">why.</span>
               </motion.h1>
               <motion.p className="hp-hero-sub" variants={rise(reduceMotion)}>
-                Knoledgr captures qualifying discussions around merged work, links them to
-                the decision behind it, and brings the result back when your team faces the
-                same tradeoff again.
+                The reasoning. The tradeoffs. The lessons that made you better.
+                Keep them connected to the work, so your next decision starts
+                with everything your team already knows.
               </motion.p>
               <motion.div className="hp-actions" variants={rise(reduceMotion)}>
                 <Link to={appEntryHref} className="hp-button hp-button-primary hp-button-large">
@@ -373,7 +373,9 @@ export default function Homepage() {
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: reduceMotion ? 0 : 0.6, ease: EASE, delay: reduceMotion ? 0 : 0.25 }}
             >
+              <div className="edition-artifact-label"><span>Inside your team’s memory</span><span>01 / A decision, kept</span></div>
               <PullRequestDecisionArtifact />
+              <div className="edition-artifact-note"><span aria-hidden="true">↳</span> The work moves on. The context stays.</div>
             </motion.div>
           </div>
 
@@ -392,7 +394,7 @@ export default function Homepage() {
           <div className="hp-container">
             <div className="hp-product-intro" data-reveal>
               <span className="hp-eyebrow">How it holds together</span>
-              <h2>A learning loop, not another place to do the work.</h2>
+              <h2>From a moment of clarity to a lasting advantage.</h2>
               <p>
                 Capture the reasoning, check the predicted outcome, and bring the lesson
                 forward when the next similar decision starts.

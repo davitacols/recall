@@ -33,6 +33,7 @@ export default function PageHeader({
       {breadcrumb?.length ? <Breadcrumb items={breadcrumb} /> : null}
       <div className="aph-row" style={{ marginTop: breadcrumb?.length ? 4 : 0 }}>
         <div className="aph-main">
+          {!breadcrumb?.length ? <span className="aph-eyebrow">Workspace / {title}</span> : null}
           <h1 className="aph-title">{title}</h1>
           {subtitle ? <p className="aph-subtitle">{subtitle}</p> : null}
         </div>

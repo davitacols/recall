@@ -148,7 +148,7 @@ export default function PartnerInbox() {
       <WorkspaceHero palette={palette} darkMode={darkMode} eyebrow="Partner Operations" title="Review inbound partner interest without leaving the workspace shell." description="This inbox keeps partner-program submissions searchable, filterable, and easy to qualify without dropping into Django admin." actions={<><button className="ui-btn-polish ui-focus-ring" type="button" onClick={() => loadInquiries({ silent: true })} disabled={refreshing} style={{ ...ui.secondaryButton, opacity: refreshing ? 0.75 : 1 }}>{refreshing ? <ArrowPathIcon style={{ width: 14, height: 14, animation: "spin 1s linear infinite" }} /> : <ArrowPathIcon style={{ width: 14, height: 14 }} />}Refresh inbox</button><Link className="ui-btn-polish ui-focus-ring" to="/partners" style={{ ...ui.secondaryButton, textDecoration: "none" }}><ArrowTopRightOnSquareIcon style={{ width: 14, height: 14 }} />Open public page</Link></>} stats={[{ label: "In View", value: statusCounts.total, helper: "Current filtered inbox count", tone: palette.text }, { label: "New", value: statusCounts.new, helper: "Unreviewed submissions", tone: palette.warn }, { label: "Contacted", value: statusCounts.contacted, helper: "Active follow-up underway", tone: palette.info }, { label: "Qualified", value: statusCounts.qualified, helper: "Strong partner fits", tone: palette.success }]} />
 
       <WorkspaceToolbar palette={palette}>
-        <div style={{ display: "grid", gridTemplateColumns: "minmax(240px, 1fr) minmax(180px, 220px)", gap: 12 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "var(--split-even)", gap: 12 }}>
           <input value={filters.q} onChange={(event) => setFilters((current) => ({ ...current, q: event.target.value }))} placeholder="Search by company, person, email, or role" style={ui.input} />
           <select value={filters.status} onChange={(event) => setFilters((current) => ({ ...current, status: event.target.value }))} style={ui.input}>
             {STATUS_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
@@ -156,7 +156,7 @@ export default function PartnerInbox() {
         </div>
       </WorkspaceToolbar>
 
-      <section style={{ display: "grid", gridTemplateColumns: "minmax(320px, 0.92fr) minmax(320px, 1.08fr)", gap: 14, alignItems: "start" }}>
+      <section style={{ display: "grid", gridTemplateColumns: "var(--split-even)", gap: 14, alignItems: "start" }}>
         <WorkspacePanel palette={palette} eyebrow="Inbox" title={loading ? "Loading submissions..." : `${inquiries.length} partner inquiries`} description="Select a submission to review fit, notes, and current qualification state." minHeight={520}>
           {loading ? <div style={{ display: "grid", gap: 10 }}>{[1, 2, 3, 4].map((item) => <div key={item} style={{ height: 94, borderRadius: 18, border: `1px solid ${palette.border}`, background: palette.cardAlt, opacity: 0.72 }} />)}</div> : null}
           {!loading && inquiries.length === 0 ? <WorkspaceEmptyState palette={palette} title="No partner inquiries match these filters" description="Clear the search, switch back to all statuses, or wait for the next public submission to land." /> : null}
@@ -172,7 +172,7 @@ export default function PartnerInbox() {
               <article style={cardStyle}><p style={metaLabel}>Owner</p><p style={{ margin: 0, fontSize: 16, fontWeight: 700, color: palette.text }}>{selectedInquiry.owner_name || "Unassigned"}</p><p style={{ margin: 0, fontSize: 12, color: palette.muted }}>{selectedInquiry.owner_email || "Assign this inquiry to an internal owner"}</p></article>
             </div>
 
-            <div style={{ display: "grid", gridTemplateColumns: "minmax(180px, 220px) 1fr", gap: 12, alignItems: "end" }}>
+            <div style={{ display: "grid", gridTemplateColumns: "var(--split-even)", gap: 12, alignItems: "end" }}>
               <label style={{ display: "grid", gap: 8 }}>
                 <span style={metaLabel}>Inquiry status</span>
                 <select value={selectedStatus} onChange={(event) => setSelectedStatus(event.target.value)} style={ui.input}>

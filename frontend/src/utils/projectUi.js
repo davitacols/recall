@@ -1,43 +1,12 @@
-export function getProjectPalette(darkMode) {
-  if (darkMode) {
-    // Linear-style near-black with indigo accent.
-    return {
-      bg: "#08090A",
-      card: "#0F1011",
-      cardAlt: "#18191B",
-      border: "rgba(255, 255, 255, 0.10)",
-      text: "#EDEDEF",
-      muted: "#9A9CA5",
-      accent: "#7C82E8",
-      accentSoft: "rgba(124, 130, 232, 0.16)",
-      buttonText: "#FFFFFF",
-      ctaGradient: "linear-gradient(135deg, #6E76E0, #8A63D2)",
-      success: "#4CC38A",
-      warn: "#F5C150",
-      danger: "#F2696C",
-      info: "#7C82E8",
-      link: "#969BF0",
-      progressTrack: "rgba(255, 255, 255, 0.12)",
-    };
-  }
-
+// Semantic colors keep every workspace surface in sync with the selected theme.
+export function getProjectPalette(_darkMode) {
   return {
-    bg: "#F7F8FA",
-    card: "#FFFFFF",
-    cardAlt: "#F1F2F6",
-    border: "rgba(11, 12, 16, 0.10)",
-    text: "#0B0C10",
-    muted: "#646B7C",
-    accent: "#5E6AD2",
-    accentSoft: "rgba(94, 106, 210, 0.12)",
-    buttonText: "#FFFFFF",
-    ctaGradient: "linear-gradient(135deg, #5E6AD2, #7C6BD6)",
-    success: "#2F9E6E",
-    warn: "#C8761E",
-    danger: "#D24B63",
-    info: "#5E6AD2",
-    link: "#4D55B3",
-    progressTrack: "rgba(11, 12, 16, 0.10)",
+    bg: "var(--app-bg)", card: "var(--app-surface)", cardAlt: "var(--app-surface-alt)",
+    border: "var(--app-border)", text: "var(--app-text)", muted: "var(--app-muted)",
+    accent: "var(--app-accent)", accentSoft: "var(--app-accent-soft)",
+    buttonText: "var(--app-button-text)", ctaGradient: "var(--app-accent)",
+    success: "var(--app-success)", warn: "var(--app-warning)", danger: "var(--app-danger)",
+    info: "var(--app-info)", link: "var(--app-link)", progressTrack: "var(--app-track)",
   };
 }
 
@@ -103,72 +72,18 @@ export function getProjectUi(palette) {
   };
 }
 
-export function getUnifiedNavPalette(darkMode) {
-  if (darkMode) {
-    return {
-      navBg: "#15110e",
-      surface: "rgba(28, 23, 19, 0.92)",
-      subnavBg: "rgba(23, 18, 15, 0.94)",
-      surfaceMuted: "rgba(245, 239, 230, 0.045)",
-      brandBadgeBg: "rgba(154, 185, 255, 0.14)",
-      brandBadgeBorder: "rgba(154, 185, 255, 0.26)",
-      border: "rgba(238, 229, 216, 0.09)",
-      borderStrong: "rgba(238, 229, 216, 0.16)",
-      text: "#F5EFE6",
-      textSubtle: "#D8CDBF",
-      muted: "#A89D91",
-      hover: "rgba(154, 185, 255, 0.08)",
-      active: "rgba(154, 185, 255, 0.14)",
-      accent: "#9AB9FF",
-      accentSoft: "rgba(154, 185, 255, 0.16)",
-      activeBorder: "rgba(154, 185, 255, 0.24)",
-      searchBg: "rgba(33, 27, 23, 0.96)",
-      kbdBg: "rgba(245, 239, 230, 0.05)",
-      searchFocusBorder: "#9AB9FF",
-      ctaGradient: "linear-gradient(135deg, #EAF1FF 0%, #ABC3FF 100%)",
-      ctaText: "#111418",
-      ctaBorder: "rgba(171, 195, 255, 0.34)",
-      ctaIconBg: "rgba(17, 20, 24, 0.08)",
-      ctaIconBorder: "rgba(17, 20, 24, 0.12)",
-      shadow: "0 22px 48px rgba(6, 5, 4, 0.28)",
-      panelShadow: "0 12px 28px rgba(6, 5, 4, 0.16)",
-      itemShadow: "0 10px 24px rgba(6, 5, 4, 0.14)",
-      featureShadow: "0 22px 44px rgba(90, 120, 200, 0.2)",
-      dropdownShadow: "0 26px 52px rgba(6, 5, 4, 0.24)",
-      focusGlow: "0 0 0 3px rgba(154, 185, 255, 0.14)",
-    };
-  }
-
+export function getUnifiedNavPalette(_darkMode) {
   return {
-    navBg: "#E1E8F2",
-    surface: "rgba(255, 255, 255, 0.98)",
-    subnavBg: "rgba(246, 249, 253, 0.98)",
-    surfaceMuted: "rgba(21, 42, 74, 0.065)",
-    brandBadgeBg: "rgba(29, 78, 216, 0.11)",
-    brandBadgeBorder: "rgba(29, 78, 216, 0.24)",
-    border: "rgba(21, 42, 74, 0.18)",
-    borderStrong: "rgba(21, 42, 74, 0.28)",
-    text: "#0F172A",
-    textSubtle: "#334155",
-    muted: "#526176",
-    hover: "rgba(29, 78, 216, 0.08)",
-    active: "rgba(29, 78, 216, 0.14)",
-    accent: "#1D4ED8",
-    accentSoft: "rgba(29, 78, 216, 0.15)",
-    activeBorder: "rgba(29, 78, 216, 0.3)",
-    searchBg: "#F8FBFF",
-    kbdBg: "rgba(21, 42, 74, 0.07)",
-    searchFocusBorder: "#1D4ED8",
-    ctaGradient: "linear-gradient(135deg, #1D4ED8 0%, #3B82F6 100%)",
-    ctaText: "#F8FBFF",
-    ctaBorder: "rgba(29, 78, 216, 0.32)",
-    ctaIconBg: "rgba(255, 255, 255, 0.14)",
-    ctaIconBorder: "rgba(255, 255, 255, 0.18)",
-    shadow: "0 18px 42px rgba(15, 23, 42, 0.11)",
-    panelShadow: "0 10px 24px rgba(15, 23, 42, 0.08)",
-    itemShadow: "0 10px 24px rgba(29, 78, 216, 0.1)",
-    featureShadow: "0 18px 42px rgba(29, 78, 216, 0.2)",
-    dropdownShadow: "0 24px 48px rgba(15, 23, 42, 0.16)",
-    focusGlow: "0 0 0 3px rgba(29, 78, 216, 0.16)",
+    navBg: "var(--app-surface)", surface: "var(--app-surface)", subnavBg: "var(--app-surface-alt)",
+    surfaceMuted: "var(--app-surface-alt)", brandBadgeBg: "var(--app-accent-soft)",
+    brandBadgeBorder: "var(--app-border)", border: "var(--app-border)", borderStrong: "var(--app-border-strong)",
+    text: "var(--app-text)", textSubtle: "var(--app-text-subtle)", muted: "var(--app-muted)",
+    hover: "var(--app-surface-alt)", active: "var(--app-selected)", accent: "var(--app-accent)",
+    accentSoft: "var(--app-accent-soft)", activeBorder: "var(--app-accent)",
+    searchBg: "var(--app-surface-alt)", kbdBg: "var(--app-surface)", searchFocusBorder: "var(--app-accent)",
+    ctaGradient: "var(--app-accent)", ctaText: "var(--app-button-text)", ctaBorder: "var(--app-accent)",
+    ctaIconBg: "transparent", ctaIconBorder: "transparent",
+    shadow: "var(--ui-shadow-lg)", panelShadow: "var(--ui-shadow-sm)", itemShadow: "none",
+    featureShadow: "none", dropdownShadow: "var(--ui-shadow-lg)", focusGlow: "0 0 0 3px var(--app-accent-soft)",
   };
 }

@@ -114,7 +114,7 @@ export default function AtlasTopNav({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Search workspace…"
+            placeholder="Find a decision, a conversation, a why…"
             aria-label="Search"
           />
           <kbd>⌘K</kbd>
@@ -132,6 +132,7 @@ export default function AtlasTopNav({
             className="tn-create"
             onClick={() => navigate("/decisions/new")}
             title="Record a decision"
+            aria-label="Record a decision"
           >
             <PlusIcon />
             {/* Wrapped, because the narrow-screen rule hides `.tn-create span`

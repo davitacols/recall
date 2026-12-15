@@ -4,10 +4,10 @@ import UnifiedNav from "./UnifiedNav";
 import { AgentDock, AgentDockProvider } from "./AgentDock";
 import { DocsDrawer, DocsDrawerProvider } from "./DocsDrawer";
 
-const SIDEBAR_W = 248;
+const SIDEBAR_W = 256;
 const SIDEBAR_W_COLLAPSED = 60;
 const SIDEBAR_COLLAPSED_KEY = "atlasSidebarCollapsed";
-const TOPNAV_H = 60;
+const TOPNAV_H = 68;
 
 /**
  * UnifiedLayout — Atlassian-style app shell.
@@ -53,6 +53,7 @@ export default function UnifiedLayout({ children }) {
     <DocsDrawerProvider>
     <AgentDockProvider>
       <div
+        className="workspace-shell"
         style={{
           minHeight: "100vh",
           background: "var(--app-bg)",
@@ -62,6 +63,7 @@ export default function UnifiedLayout({ children }) {
           "--atlas-sidebar-collapsed-w": `${SIDEBAR_W_COLLAPSED}px`,
         }}
       >
+        <a className="skip-to-content" href="#workspace-content">Skip to content</a>
         <AtlasTopNav onToggleSidebar={toggleSidebar} />
 
         {!isMobile ? (
@@ -74,6 +76,8 @@ export default function UnifiedLayout({ children }) {
         ) : null}
 
         <main
+          id="workspace-content"
+          tabIndex={-1}
           style={{
             paddingLeft: contentLeftPad,
             minHeight: `calc(100vh - ${TOPNAV_H}px)`,

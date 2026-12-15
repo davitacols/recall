@@ -14,7 +14,7 @@ export default function PublicPolicyPage({
   footerLinks,
 }) {
   return (
-    <div style={page}>
+    <div className="policy-page" style={page}>
       <div style={shell}>
         <Link to="/" style={backButton}>
           Back to Home
@@ -22,7 +22,7 @@ export default function PublicPolicyPage({
 
         <header style={hero}>
           <p style={eyebrowStyle}>{eyebrow}</p>
-          <h1 style={titleStyle}>{title}</h1>
+          <h1 className="policy-title" style={{ ...titleStyle, fontSize: undefined, fontWeight: undefined }}>{title}</h1>
           <p style={leadStyle}>{lead}</p>
 
           <div style={metaGrid}>
@@ -52,7 +52,7 @@ export default function PublicPolicyPage({
           </div>
         </header>
 
-        <div style={contentGrid}>
+        <div className="policy-grid">
           <aside style={tocCard}>
             <p style={tocEyebrow}>On this page</p>
             <nav style={tocNav}>
@@ -144,9 +144,8 @@ function renderContactLine(text) {
 
 const page = {
   minHeight: "100vh",
-  background:
-    "radial-gradient(circle at top left, rgba(151, 188, 255, 0.22), transparent 30%), linear-gradient(180deg, #f5f0e7 0%, #fbf8f3 52%, #f3eee5 100%)",
-  color: "#172033",
+  background: "var(--app-bg)",
+  color: "var(--app-text)",
   padding: "32px 16px 56px",
 };
 
@@ -162,8 +161,8 @@ const backButton = {
   padding: "0 14px",
   borderRadius: 999,
   border: "1px solid rgba(23, 32, 51, 0.12)",
-  background: "rgba(255,255,255,0.7)",
-  color: "#172033",
+  background: "var(--app-surface)",
+  color: "var(--app-text)",
   textDecoration: "none",
   fontWeight: 700,
   marginBottom: 18,
@@ -180,7 +179,7 @@ const eyebrowStyle = {
   fontWeight: 800,
   letterSpacing: "0.18em",
   textTransform: "uppercase",
-  color: "#8a6749",
+  color: "var(--app-accent)",
 };
 
 const titleStyle = {
@@ -188,7 +187,7 @@ const titleStyle = {
   fontSize: "clamp(2.6rem, 5vw, 4.4rem)",
   lineHeight: 0.98,
   letterSpacing: "-0.05em",
-  fontFamily: 'var(--font-display, "League Spartan"), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif',
+  fontFamily: "var(--font-editorial)",
 };
 
 const leadStyle = {
@@ -196,7 +195,7 @@ const leadStyle = {
   maxWidth: 840,
   fontSize: 17,
   lineHeight: 1.8,
-  color: "#4e596d",
+  color: "var(--app-muted)",
 };
 
 const metaGrid = {
@@ -208,8 +207,8 @@ const metaGrid = {
 const metaCard = {
   borderRadius: 22,
   padding: 18,
-  border: "1px solid rgba(23, 32, 51, 0.1)",
-  background: "rgba(255,255,255,0.74)",
+  border: "1px solid var(--app-border)",
+  background: "var(--app-surface)",
   boxShadow: "0 18px 40px rgba(23, 32, 51, 0.06)",
 };
 
@@ -219,18 +218,18 @@ const metaLabel = {
   fontWeight: 800,
   letterSpacing: "0.12em",
   textTransform: "uppercase",
-  color: "#7c6956",
+  color: "var(--app-muted)",
 };
 
 const metaValue = {
   margin: 0,
   fontSize: 16,
   fontWeight: 700,
-  color: "#172033",
+  color: "var(--app-text)",
 };
 
 const metaLink = {
-  color: "#1f4b99",
+  color: "var(--app-link)",
   textDecoration: "none",
   fontWeight: 700,
 };
@@ -242,39 +241,33 @@ const summaryGrid = {
 };
 
 const summaryCard = {
-  borderRadius: 24,
+  borderRadius: 12,
   padding: 20,
-  border: "1px solid rgba(23, 32, 51, 0.1)",
-  background: "rgba(255,255,255,0.8)",
-  boxShadow: "0 22px 50px rgba(23, 32, 51, 0.07)",
+  border: "1px solid var(--app-border)",
+  background: "var(--app-surface)",
+  boxShadow: "none",
 };
 
 const summaryTitle = {
   margin: "0 0 10px",
   fontSize: 18,
   lineHeight: 1.2,
-  color: "#172033",
+  color: "var(--app-text)",
 };
 
 const summaryCopy = {
   margin: 0,
   fontSize: 14,
   lineHeight: 1.75,
-  color: "#556074",
+  color: "var(--app-muted)",
 };
 
-const contentGrid = {
-  display: "grid",
-  gap: 20,
-  alignItems: "start",
-  marginTop: 26,
-};
 
 const tocCard = {
-  borderRadius: 24,
+  borderRadius: 12,
   padding: 18,
-  border: "1px solid rgba(23, 32, 51, 0.1)",
-  background: "rgba(255,255,255,0.72)",
+  border: "1px solid var(--app-border)",
+  background: "var(--app-surface)",
   boxShadow: "0 18px 40px rgba(23, 32, 51, 0.06)",
 };
 
@@ -284,7 +277,7 @@ const tocEyebrow = {
   fontWeight: 800,
   letterSpacing: "0.14em",
   textTransform: "uppercase",
-  color: "#8a6749",
+  color: "var(--app-accent)",
 };
 
 const tocNav = {
@@ -293,7 +286,7 @@ const tocNav = {
 };
 
 const tocLink = {
-  color: "#1f324e",
+  color: "var(--app-text-subtle)",
   textDecoration: "none",
   lineHeight: 1.55,
   fontSize: 14,
@@ -306,11 +299,11 @@ const mainColumn = {
 };
 
 const sectionCard = {
-  borderRadius: 24,
+  borderRadius: 12,
   padding: 22,
-  border: "1px solid rgba(23, 32, 51, 0.1)",
-  background: "rgba(255,255,255,0.82)",
-  boxShadow: "0 22px 50px rgba(23, 32, 51, 0.07)",
+  border: "1px solid var(--app-border)",
+  background: "var(--app-surface)",
+  boxShadow: "none",
 };
 
 const sectionTitle = {
@@ -318,20 +311,20 @@ const sectionTitle = {
   fontSize: 24,
   lineHeight: 1.15,
   letterSpacing: "-0.03em",
-  color: "#172033",
+  color: "var(--app-text)",
 };
 
 const copy = {
   margin: "0 0 12px",
   fontSize: 15,
   lineHeight: 1.8,
-  color: "#4e596d",
+  color: "var(--app-muted)",
 };
 
 const list = {
   margin: "4px 0 0",
   paddingLeft: 22,
-  color: "#4e596d",
+  color: "var(--app-muted)",
 };
 
 const listItem = {
@@ -340,10 +333,10 @@ const listItem = {
 };
 
 const footerCard = {
-  borderRadius: 24,
+  borderRadius: 12,
   padding: 22,
-  border: "1px solid rgba(23, 32, 51, 0.1)",
-  background: "rgba(248, 243, 235, 0.86)",
+  border: "1px solid var(--app-border)",
+  background: "var(--app-surface-alt)",
 };
 
 const footerEyebrow = {
@@ -352,7 +345,7 @@ const footerEyebrow = {
   fontWeight: 800,
   letterSpacing: "0.14em",
   textTransform: "uppercase",
-  color: "#8a6749",
+  color: "var(--app-accent)",
 };
 
 const footerLinksStyle = {
@@ -362,13 +355,13 @@ const footerLinksStyle = {
 };
 
 const footerLink = {
-  color: "#1f4b99",
+  color: "var(--app-link)",
   textDecoration: "none",
   fontWeight: 700,
 };
 
 const inlineLink = {
-  color: "#1f4b99",
+  color: "var(--app-link)",
   textDecoration: "none",
   fontWeight: 700,
 };

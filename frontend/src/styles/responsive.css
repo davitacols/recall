@@ -78,12 +78,12 @@ canvas {
     padding: 16px !important;
   }
 
-  h1 {
-    font-size: clamp(1.2rem, 6vw, 1.6rem) !important;
+  :where(h1) {
+    font-size: clamp(28px, 7vw, 38px);
   }
 
-  h2 {
-    font-size: clamp(1.05rem, 5vw, 1.3rem) !important;
+  :where(h2) {
+    font-size: clamp(22px, 5vw, 28px);
   }
 
   /* Keep wide content usable */
@@ -104,11 +104,11 @@ canvas {
   input,
   textarea,
   select {
-    font-size: 19px !important;
+    font-size: 16px !important;
   }
 
   /* Bottom fixed nav space */
-  main {
+  .workspace-shell > main {
     padding-bottom: calc(80px + env(safe-area-inset-bottom, 0px));
   }
 

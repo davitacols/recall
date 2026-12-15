@@ -17,6 +17,7 @@ export const ThemeProvider = ({ children }) => {
   useEffect(() => {
     const theme = darkMode ? 'dark' : 'light';
     document.documentElement.setAttribute('data-theme', theme);
+    document.documentElement.classList.toggle('dark', darkMode);
     document.documentElement.style.colorScheme = theme;
     localStorage.setItem('theme', theme);
   }, [darkMode]);

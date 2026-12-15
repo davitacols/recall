@@ -151,8 +151,8 @@ export default function Login() {
 
       <main className="lg-main lg-main-split">
         <aside className="lg-context" aria-label="How Knoledgr connects work to decisions">
-          <span className="lg-context-eyebrow">Knoledgr / decision memory</span>
-          <h2>{mode === "login" ? "Your team's why is waiting." : "Start with the work your team already ships."}</h2>
+          <span className="lg-context-eyebrow">A place for the thinking behind the work</span>
+          <h2>{mode === "login" ? "Pick up where your team left off." : "Give your team a shared memory."}</h2>
           <p>
             Keep the discussion behind shipped code connected to the decision,
             the expected outcome, and what your team learned.
@@ -161,7 +161,7 @@ export default function Login() {
           <div className="lg-context-record">
             <div className="lg-context-record-head">
               <span>acme / platform</span>
-              <strong>context chain</strong>
+              <strong>Example decision</strong>
             </div>
             <ol>
               <li><span>01</span><div><strong>Merged discussion</strong><small>pull / 412</small></div></li>

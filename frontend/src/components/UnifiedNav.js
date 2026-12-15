@@ -96,10 +96,11 @@ export default function UnifiedNav({
       <div className="nav-inner">
         {/* Pinned */}
         <div className="nav-pinned">
+          {!collapsed ? <p className="nav-section-label">Your workspace</p> : null}
           <NavItem
             to={navModel.homeItem.href}
             Icon={HomeIcon}
-            label="Home"
+            label="Overview"
             collapsed={collapsed}
             active={isHrefActive(location.pathname, navModel.homeItem.href)}
           />

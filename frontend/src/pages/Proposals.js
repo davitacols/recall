@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { useTheme } from "../utils/ThemeAndAccessibility";
 import { getProjectPalette, getProjectUi } from "../utils/projectUi";
-import BrandedTechnicalIllustration from "../components/BrandedTechnicalIllustration";
+import { Button, PageHeader } from "../components/atlas";
 import api from "../services/api";
 
 function Proposals() {
@@ -41,29 +41,13 @@ function Proposals() {
   const rejectedProposals = proposals.filter((p) => p.status === "rejected");
 
   return (
-    <div style={{ ...ui.container, display: "grid", gap: 12, fontFamily: 'var(--font-primary, "League Spartan"), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' }}>
-      <section
-        style={{
-          border: `1px solid ${palette.border}`,
-          borderRadius: 16,
-          padding: "clamp(16px,2.4vw,24px)",
-          background: `linear-gradient(140deg, ${palette.accentSoft}, ${darkMode ? "rgba(96,165,250,0.14)" : "rgba(191,219,254,0.42)"})`,
-          display: "grid",
-          gridTemplateColumns: "minmax(0,1fr) auto",
-          alignItems: "end",
-          gap: 12,
-        }}
-      >
-        <div style={{ display: "grid", gap: 6 }}>
-          <p style={{ margin: 0, fontSize: 11, letterSpacing: "0.12em", fontWeight: 700, color: palette.muted }}>DECISION INTAKE</p>
-          <h1 style={{ margin: 0, fontSize: "clamp(1.12rem,2.1vw,1.58rem)", color: palette.text }}>Proposals</h1>
-          <p style={{ margin: 0, fontSize: 13, color: palette.muted }}>Structured proposals before formal decision conversion.</p>
-        </div>
-        <div style={{ display: "grid", justifyItems: "end", gap: 8 }}>
-          <BrandedTechnicalIllustration darkMode={darkMode} compact />
-          <button onClick={() => setShowCreateModal(true)} style={ui.primaryButton}>Create Proposal</button>
-        </div>
-      </section>
+    <div style={{ ...ui.container, padding: "0 var(--page-x) 32px", display: "grid", gap: 12, fontFamily: 'var(--font-primary, "League Spartan"), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif' }}>
+      <PageHeader
+        title="Proposals"
+        subtitle="Shape a proposal together before turning it into a decision."
+        style={{ padding: "24px 0" }}
+        actions={<Button appearance="primary" onClick={() => setShowCreateModal(true)}>Create proposal</Button>}
+      />
 
       <Section title="Open for Discussion" palette={palette}>
         {openProposals.length ? (

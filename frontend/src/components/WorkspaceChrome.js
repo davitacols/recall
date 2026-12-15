@@ -30,7 +30,7 @@ export function WorkspaceHero({
 
   return (
     <section
-      className="ui-enter"
+      className="ui-enter edition-workspace-hero"
       style={{
         ...hero,
         ...(execution

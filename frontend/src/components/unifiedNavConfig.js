@@ -1,4 +1,14 @@
 import {
+  TicketIcon,
+  RocketLaunchIcon,
+  RectangleGroupIcon,
+  HeartIcon,
+  FlagIcon,
+  DocumentTextIcon,
+  ClipboardDocumentListIcon,
+  ChatBubbleLeftRightIcon,
+  ChartBarIcon,
+  CalendarIcon,
   CubeIcon,
   DocumentCheckIcon,
   HomeIcon,
@@ -21,8 +31,8 @@ export function isHrefActive(pathname, href) {
 
 export function isNavItemActive(pathname, item) {
   if (!item) return false;
-  if (item.href) return isHrefActive(pathname, item.href);
-  return Array.isArray(item.items) && item.items.some((subItem) => isHrefActive(pathname, subItem.href));
+  if (item.href) return (item.match || [item.href]).some((href) => isHrefActive(pathname, href));
+  return Array.isArray(item.items) && item.items.some((subItem) => isNavItemActive(pathname, subItem));
 }
 
 export function getNavItemCount(item) {
@@ -57,6 +67,8 @@ export function buildUnifiedNavModel({ experienceMode = "standard", canManageInt
       icon: DocumentCheckIcon,
       summary: "What the team decided, and why",
       items: [
+        { name: "Conversations", href: "/conversations", icon: ChatBubbleLeftRightIcon },
+        { name: "Documents", href: "/business/documents", icon: DocumentTextIcon },
         {
           name: "Decisions",
           href: "/decisions",
@@ -82,6 +94,36 @@ export function buildUnifiedNavModel({ experienceMode = "standard", canManageInt
           icon: CubeIcon,
           description: "See how decisions, discussions, and code connect",
         },
+      ],
+    },
+    {
+      name: "Delivery",
+      icon: RocketLaunchIcon,
+      summary: "Plan projects, track issues and review sprints",
+      items: [
+        { name: "Projects", href: "/projects", match: ["/projects", "/boards", "/issues"], icon: RectangleGroupIcon },
+        { name: "Current sprint", href: "/sprint", icon: RocketLaunchIcon },
+        { name: "Sprint history", href: "/sprint-history", match: ["/sprint-history", "/sprints"], icon: CalendarIcon },
+        { name: "Sprint management", href: "/sprint-management", icon: ClipboardDocumentListIcon },
+        { name: "Issue templates", href: "/agile/templates", icon: DocumentTextIcon },
+        { name: "Saved filters", href: "/agile/filters", icon: MagnifyingGlassIcon },
+        { name: "Blockers", href: "/blockers", icon: FlagIcon },
+        { name: "Retrospectives", href: "/retrospectives", icon: ChartBarIcon },
+      ],
+    },
+    {
+      name: "Team work",
+      icon: ClipboardDocumentListIcon,
+      summary: "Coordinate work across teams",
+      items: [
+        { name: "Goals", href: "/business/goals", icon: FlagIcon },
+        { name: "Tasks", href: "/business/tasks", icon: ClipboardDocumentListIcon },
+        { name: "Meetings", href: "/business/meetings", icon: CalendarIcon },
+        { name: "Calendar", href: "/business/calendar", icon: CalendarIcon },
+        { name: "Journeys", href: "/business/journeys", icon: Squares2X2Icon },
+        { name: "Team health", href: "/business/team-health", icon: HeartIcon },
+        { name: "Service desk", href: "/service-desk", icon: TicketIcon },
+        { name: "Templates", href: "/business/templates", icon: DocumentTextIcon },
       ],
     },
     ...(canManageIntegrations

@@ -4,6 +4,21 @@ import { MagnifyingGlassIcon } from "@heroicons/react/24/outline";
 import api from "../services/api";
 import { useTheme } from "../utils/ThemeAndAccessibility";
 
+const SHORTCUTS = [
+  { title: "Create issue", url: "/issues/new", keywords: "new issue" },
+  { title: "Projects", url: "/projects", keywords: "boards issues backlog releases" },
+  { title: "Current sprint", url: "/sprint" },
+  { title: "Manage sprints", url: "/sprint-management", keywords: "new sprint" },
+  { title: "Sprint history", url: "/sprint-history" },
+  { title: "Blockers", url: "/blockers" },
+  { title: "Retrospectives", url: "/retrospectives" },
+  { title: "Tasks", url: "/business/tasks", keywords: "my tasks create task" },
+  { title: "Goals", url: "/business/goals", keywords: "create goal" },
+  { title: "Meetings", url: "/business/meetings", keywords: "create meeting" },
+  { title: "Conversations", url: "/conversations" },
+  { title: "Dashboard", url: "/dashboard" },
+].map((entry) => ({ ...entry, id: entry.url, type: "Shortcut" }));
+
 export const GlobalSearch = ({ isOpen, onClose }) => {
   const [query, setQuery] = useState("");
   const [results, setResults] = useState([]);
@@ -35,28 +50,49 @@ export const GlobalSearch = ({ isOpen, onClose }) => {
     [darkMode]
   );
 
+  const searchText = query.trim().toLowerCase();
+  const shortcuts = SHORTCUTS.filter(({ title, keywords }) =>
+    `${title} ${keywords || ""}`.toLowerCase().includes(searchText)
+  );
+  const visibleResults = [...shortcuts, ...results].slice(0, 12);
+
   useEffect(() => {
-    if (isOpen) inputRef.current?.focus();
+    if (isOpen) {
+      inputRef.current?.focus();
+    } else {
+      setQuery("");
+      setSelected(0);
+    }
   }, [isOpen]);
 
   useEffect(() => {
-    if (query.trim().length < 2) {
-      setResults([]);
-      return;
+    setResults([]);
+    if (!isOpen || searchText.length < 2) {
+      setLoading(false);
+      return undefined;
     }
+    const controller = new AbortController();
+    setLoading(true);
     const timer = setTimeout(async () => {
-      setLoading(true);
       try {
-        const response = await api.get("/api/organizations/search/", { params: { q: query } });
-        setResults((response.data || []).slice(0, 12));
+        const response = await api.get("/api/knowledge/search-all/", {
+          params: { q: query.trim() },
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) {
+          setResults(Array.isArray(response.data?.results) ? response.data.results : []);
+        }
       } catch (error) {
-        setResults([]);
+        if (!controller.signal.aborted) setResults([]);
       } finally {
-        setLoading(false);
+        if (!controller.signal.aborted) setLoading(false);
       }
     }, 260);
-    return () => clearTimeout(timer);
-  }, [query]);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [isOpen, searchText, query]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -64,22 +100,22 @@ export const GlobalSearch = ({ isOpen, onClose }) => {
       if (e.key === "Escape") onClose();
       if (e.key === "ArrowDown") {
         e.preventDefault();
-        if (!results.length) return;
-        setSelected((s) => (s + 1) % results.length);
+        if (!visibleResults.length) return;
+        setSelected((s) => (s + 1) % visibleResults.length);
       }
       if (e.key === "ArrowUp") {
         e.preventDefault();
-        if (!results.length) return;
-        setSelected((s) => (s - 1 + results.length) % results.length);
+        if (!visibleResults.length) return;
+        setSelected((s) => (s - 1 + visibleResults.length) % visibleResults.length);
       }
-      if (e.key === "Enter" && results[selected]) {
+      if (e.key === "Enter" && visibleResults[selected]) {
         e.preventDefault();
-        onPick(results[selected]);
+        onPick(visibleResults[selected]);
       }
     };
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [isOpen, results, selected, onClose]);
+  }, [isOpen, visibleResults, selected, onClose]);
 
   const onPick = (item) => {
     const url =
@@ -98,7 +134,7 @@ export const GlobalSearch = ({ isOpen, onClose }) => {
 
   return (
     <div style={overlay} onClick={onClose}>
-      <div style={{ ...panel, background: palette.panel, border: `1px solid ${palette.border}` }} onClick={(e) => e.stopPropagation()}>
+      <div role="dialog" aria-label="Workspace search" style={{ ...panel, background: palette.panel, border: `1px solid ${palette.border}` }} onClick={(e) => e.stopPropagation()}>
         <div style={{ ...searchWrap, borderBottom: `1px solid ${palette.border}` }}>
           <MagnifyingGlassIcon style={{ width: 18, height: 18, color: palette.muted }} />
           <input
@@ -109,20 +145,17 @@ export const GlobalSearch = ({ isOpen, onClose }) => {
               setQuery(e.target.value);
               setSelected(0);
             }}
-            placeholder="Search decisions, discussions, and evidence..."
+            aria-label="Search records or run a shortcut"
+            placeholder="Search records or run a shortcut…"
             style={{ ...input, color: palette.text }}
           />
         </div>
 
         <div style={list}>
-          {loading ? (
-            <div style={{ ...state, color: palette.muted }}>Searching...</div>
-          ) : query.trim().length < 2 ? (
-            <div style={{ ...state, color: palette.muted }}>Type at least 2 characters</div>
-          ) : results.length === 0 ? (
-            <div style={{ ...state, color: palette.muted }}>No results found</div>
+          {visibleResults.length === 0 ? (
+            <div style={{ ...state, color: palette.muted }}>{loading ? "Searching…" : "No results found"}</div>
           ) : (
-            results.map((item, index) => (
+            visibleResults.map((item, index) => (
               <button
                 key={`${item.type}-${item.id}-${index}`}
                 onClick={() => onPick(item)}

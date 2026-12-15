@@ -7,7 +7,7 @@ import {
 } from "@heroicons/react/24/outline";
 import api from "../services/api";
 import { useAuth } from "../hooks/useAuth";
-import { buildUnifiedNavModel, isHrefActive } from "./unifiedNavConfig";
+import { buildUnifiedNavModel, isHrefActive, isNavItemActive } from "./unifiedNavConfig";
 import "./UnifiedNav.css";
 
 // V2: the groups were renamed and reordered, and the stored map is keyed by
@@ -31,7 +31,7 @@ export default function UnifiedNav({
     // Memory open by default because it is the product; Resources closed
     // because it is reference material. "Execute" was in this list long after
     // the group itself was deleted.
-    return { Memory: true, Explore: true, Connect: true };
+    return { Memory: true, Explore: true, Delivery: true, Connect: true };
   });
 
   const experienceMode =
@@ -79,7 +79,7 @@ export default function UnifiedNav({
 
   const toggleGroup = (name) => {
     setOpenGroups((prev) => {
-      const next = { ...prev, [name]: !prev[name] };
+      const next = { ...prev, [name]: !(prev[name] ?? name === "Delivery") };
       try {
         localStorage.setItem(OPEN_GROUPS_KEY, JSON.stringify(next));
       } catch (_) {}
@@ -120,7 +120,7 @@ export default function UnifiedNav({
               key={group.name}
               group={group}
               collapsed={collapsed}
-              open={!!openGroups[group.name]}
+              open={openGroups[group.name] ?? group.name === "Delivery"}
               onToggle={() => toggleGroup(group.name)}
               pathname={location.pathname}
             />
@@ -195,7 +195,7 @@ function NavItem({ to, Icon, label, collapsed, active, size }) {
 }
 
 function NavGroup({ group, collapsed, open, onToggle, pathname }) {
-  const hasActive = (group.items || []).some((it) => isHrefActive(pathname, it.href));
+  const hasActive = (group.items || []).some((it) => isNavItemActive(pathname, it));
 
   if (collapsed) {
     return (
@@ -207,7 +207,7 @@ function NavGroup({ group, collapsed, open, onToggle, pathname }) {
             Icon={item.icon}
             label={item.name}
             collapsed
-            active={isHrefActive(pathname, item.href)}
+            active={isNavItemActive(pathname, item)}
           />
         ))}
       </div>
@@ -237,7 +237,7 @@ function NavGroup({ group, collapsed, open, onToggle, pathname }) {
               Icon={item.icon}
               label={item.name}
               collapsed={false}
-              active={isHrefActive(pathname, item.href)}
+              active={isNavItemActive(pathname, item)}
             />
           ))}
         </div>

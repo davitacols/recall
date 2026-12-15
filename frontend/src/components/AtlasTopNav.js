@@ -12,6 +12,7 @@ import {
   UserCircleIcon,
 } from "@heroicons/react/24/outline";
 import { useAuth } from "../hooks/useAuth";
+import BrandLogo from "./BrandLogo";
 import { Avatar } from "./atlas";
 import NotificationBell from "./NotificationBell";
 import WorkspaceSwitcher from "./WorkspaceSwitcher";
@@ -82,15 +83,7 @@ export default function AtlasTopNav({
           </button>
 
           <Link to="/dashboard" className="tn-brand" aria-label="Knoledgr home">
-            <img
-              src="/logo/logo-mark.png"
-              alt=""
-              aria-hidden="true"
-              className="tn-brand-mark"
-              width={22}
-              height={22}
-            />
-            <span className="tn-brand-name">Knoledgr</span>
+            <BrandLogo tone="dark" size="sm" />
           </Link>
 
           <span className="tn-divider" aria-hidden="true" />

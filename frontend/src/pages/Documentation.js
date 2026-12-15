@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { MagnifyingGlassIcon, ArrowRightIcon, ArrowLeftIcon } from "@heroicons/react/24/outline";
+import BrandLogo from "../components/BrandLogo";
 import {
   DOCUMENTATION_GROUPS,
   DOCUMENTATION_PAGES,
@@ -115,8 +116,7 @@ export default function Documentation() {
       <header className="doc-topbar">
         <div className="doc-topbar-inner">
           <Link to="/" className="doc-brand">
-            <span className="doc-brand-mark">K</span>
-            Knoledgr
+            <BrandLogo tone="dark" />
             <span className="doc-brand-tag">Docs</span>
           </Link>
 

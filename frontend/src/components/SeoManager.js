@@ -4,7 +4,7 @@ import { findDocumentationPageBySlug } from "../content/documentationPages";
 
 const BRAND = "Knoledgr";
 const SITE_URL = "https://knoledgr.com";
-const LOGO_IMAGE = `${SITE_URL}/logo/logo-app.png`;
+const LOGO_IMAGE = `${SITE_URL}/logo/knoledgr-wordmark-192.png`;
 // 1366x637 ≈ 1.91:1 — the right shape for summary_large_image social cards.
 const DEFAULT_IMAGE = `${SITE_URL}/hero.png`;
 const OG_IMAGE_WIDTH = "1366";

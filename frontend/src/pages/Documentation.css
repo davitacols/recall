@@ -53,18 +53,6 @@
   font-size: 18px;
   letter-spacing: -0.012em;
 }
-.doc-brand-mark {
-  width: 26px;
-  height: 26px;
-  border-radius: 7px;
-  display: grid;
-  place-items: center;
-  background: var(--app-text);
-  color: var(--app-surface);
-  font-weight: 700;
-  font-size: 16px;
-  letter-spacing: -0.02em;
-}
 .doc-brand-tag {
   font-size: 14.5px;
   font-weight: 600;

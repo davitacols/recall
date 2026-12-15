@@ -10,7 +10,7 @@
   background: var(--app-surface);
   border-bottom: 1px solid var(--app-border);
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(220px, 460px) auto;
+  grid-template-columns: auto minmax(0, 1fr) auto;
   align-items: center;
   gap: 16px;
   padding: 0 16px;
@@ -55,24 +55,6 @@
   transition: background 100ms ease;
 }
 .tn-brand:hover { background: var(--app-surface-alt); text-decoration: none; }
-.tn-brand-mark {
-  width: 22px;
-  height: 22px;
-  display: block;
-  flex-shrink: 0;
-  object-fit: contain;
-}
-/* The mark ships dark — invert in dark themes so it reads against the
- * dark surface. Same trick BrandLogo.js uses for its dark/light tones. */
-[data-theme="dark"] .tn-brand-mark {
-  filter: brightness(0) invert(1);
-}
-.tn-brand-name {
-  font-size: 17px;
-  font-weight: 600;
-  letter-spacing: -0.014em;
-  color: var(--app-text);
-}
 
 .tn-divider {
   width: 1px;
@@ -95,7 +77,7 @@
   font-size: 16px;
   font-weight: 500;
   transition: background 100ms ease, border-color 100ms ease;
-  max-width: 280px;
+  max-width: clamp(132px, 17vw, 220px);
   min-width: 0;
 }
 .tn-workspace:hover {
@@ -132,7 +114,6 @@
 }
 
 @media (max-width: 880px) {
-  .tn-brand-name,
   .tn-workspace-name { display: none; }
   .tn-workspace { padding: 5px 8px; }
 }
@@ -143,6 +124,9 @@
   position: relative;
   display: flex;
   align-items: center;
+  justify-self: center;
+  width: 100%;
+  max-width: 460px;
   height: 32px;
   border-radius: 7px;
   border: 1px solid var(--app-border);
@@ -164,6 +148,7 @@
 }
 .tn-search input {
   flex: 1;
+  min-width: 0;
   border: none;
   outline: none;
   background: transparent;
@@ -184,7 +169,6 @@
 }
 
 @media (max-width: 720px) {
-  .tn { grid-template-columns: auto minmax(0, 1fr) auto; }
   .tn-search { padding-right: 6px; }
   .tn-search kbd { display: none; }
 }

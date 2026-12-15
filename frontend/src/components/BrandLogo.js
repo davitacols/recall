@@ -2,17 +2,34 @@ import React from "react";
 import Wordmark from "./Wordmark";
 
 const tones = {
-  warm: { text: "#171513" },
-  blue: { text: "#171513" },
-  blueLight: { text: "#f8fafc" },
-  dark: { text: "var(--app-text, #f5ede1)" },
-  light: { text: "#f7f2e8" },
+  warm: "#1a281f",
+  blue: "#1a281f",
+  blueLight: "#f8fafc",
+  dark: "var(--app-text)",
+  light: "#f7f2e8",
 };
 
-function getSizeTokens(size) {
-  if (size === "sm") return { mark: 22, text: 15, gap: 7 };
-  if (size === "lg") return { mark: 34, text: 24, gap: 11 };
-  return { mark: 28, text: 19, gap: 9 };
+const wordmarkWidths = { sm: 108, md: 127, lg: 154 };
+const letterSizes = { sm: 24, md: 29, lg: 34 };
+const letterArtwork = 'url("/logo/knoledgr-letter-k.png") center / contain no-repeat';
+
+function BrandMark({ size, color, label }) {
+  return (
+    <span
+      role={label ? "img" : undefined}
+      aria-label={label}
+      aria-hidden={label ? undefined : true}
+      style={{
+        width: size,
+        height: size,
+        display: "block",
+        flexShrink: 0,
+        backgroundColor: color,
+        mask: letterArtwork,
+        WebkitMask: letterArtwork,
+      }}
+    />
+  );
 }
 
 export default function BrandLogo({
@@ -29,41 +46,22 @@ export default function BrandLogo({
   title,
 }) {
   const color = tones[tone] || tones.warm;
-  const token = getSizeTokens(size);
-  const invertMark = tone === "blueLight" || tone === "dark" || tone === "light";
+  const width = typeof size === "number" ? size : wordmarkWidths[size] || wordmarkWidths.md;
+  const letterSize = typeof size === "number" ? size : letterSizes[size] || letterSizes.md;
   const content = (
     <span
       style={{
         display: "inline-flex",
         alignItems: "center",
-        gap: token.gap,
         minWidth: 0,
         ...style,
       }}
     >
-      <img
-        src="/logo/logo-mark.png"
-        alt={showText ? "" : label}
-        aria-hidden={showText ? "true" : undefined}
-        width={token.mark}
-        height={token.mark}
-        style={{
-          width: token.mark,
-          height: token.mark,
-          display: "block",
-          flexShrink: 0,
-          objectFit: "contain",
-          filter: invertMark ? "brightness(0) invert(1)" : "none",
-        }}
-      />
       {showText ? (
-        <Wordmark
-          size={token.text}
-          color={color.text}
-          label={label}
-          ariaLabel={label}
-        />
-      ) : null}
+        <Wordmark width={width} color={color} label={label} />
+      ) : (
+        <BrandMark size={letterSize} color={color} label={label} />
+      )}
     </span>
   );
 

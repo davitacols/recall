@@ -1,34 +1,24 @@
 import React from "react";
 
-/** The editorial wordmark pairs with the product’s decision journal. */
-export default function Wordmark({
-  size = 18,
-  color = "currentColor",
-  label = "Knoledgr",
-  weight = 400,
-  letterSpacing = "-0.03em",
-  ariaLabel,
-  style,
-}) {
+export default function Wordmark({ width, color, label = "Knoledgr" }) {
+  if (label !== "Knoledgr") {
+    return <span style={{ color, fontWeight: 750, textTransform: "uppercase", whiteSpace: "nowrap" }}>{label}</span>;
+  }
+
+  const artwork = 'url("/logo/knoledgr-wordmark.png") center / contain no-repeat';
   return (
     <span
       role="img"
-      aria-label={ariaLabel || label}
+      aria-label={label}
       style={{
-        display: "inline-block",
-        fontFamily:
-          'var(--font-editorial, Georgia, serif)',
-        fontWeight: weight,
-        fontSize: size,
-        lineHeight: 0.94,
-        letterSpacing,
-        color,
-        whiteSpace: "nowrap",
-        WebkitFontSmoothing: "antialiased",
-        ...style,
+        display: "block",
+        flexShrink: 0,
+        width,
+        aspectRatio: "966 / 140",
+        backgroundColor: color,
+        mask: artwork,
+        WebkitMask: artwork,
       }}
-    >
-      {label}
-    </span>
+    />
   );
 }

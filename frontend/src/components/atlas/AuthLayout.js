@@ -21,8 +21,7 @@ export default function AuthLayout({ children, title, subtitle, footer, sidePane
         <main className="auth-form-col">
           <div className="auth-form-top">
             <Link to="/" className="auth-brand">
-              <BrandLogo size={26} tone="blue" showText={false} />
-              <span>Knoledgr</span>
+              <BrandLogo tone="dark" />
             </Link>
             <Link to="/" className="auth-back">
               <ArrowLeftIcon aria-hidden="true" />

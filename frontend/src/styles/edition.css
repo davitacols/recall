@@ -104,7 +104,6 @@ h3 { font-size: 20px; font-weight: 550; letter-spacing: -.025em; line-height: 1.
 
 /* The frame: a quiet, tinted index beside the paper workspace. */
 .workspace-shell .tn { background: var(--app-surface); padding: 0 22px; gap: 24px; }
-.workspace-shell .tn-brand-name { font-family: var(--font-editorial); font-size: 25px; font-weight: 400; letter-spacing: -.035em; }
 .workspace-shell .tn-toggle { border: 0; background: transparent; }
 .workspace-shell .tn-workspace { font-size: 12px; }
 .workspace-shell .tn-workspace-mark { background: var(--app-accent-soft); color: var(--app-accent); border-color: var(--app-border); border-radius: 7px; }
@@ -290,7 +289,6 @@ h3 { font-size: 20px; font-weight: 550; letter-spacing: -.025em; line-height: 1.
 @media (max-width: 767px) {
   :root { --page-x: 20px; }
   .workspace-shell .tn { padding-inline: 10px; }
-  .workspace-shell .tn-brand-name { font-size: 23px; }
   .workspace-shell .tn-toggle { display: none; }
   .workspace-shell .tn-search { min-width: 0; }
   .workspace-shell .tn-create { width: 34px; height: 34px; padding: 8px; }

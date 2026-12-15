@@ -290,7 +290,7 @@ function createDocsSnapshotConfig({ route, title, description, lead, bullets, me
         publisher: {
           "@type": "Organization",
           name: BRAND,
-          logo: { "@type": "ImageObject", url: `${SITE_URL}/brand/knoledgr-app-icon.svg` },
+          logo: { "@type": "ImageObject", url: `${SITE_URL}/logo/knoledgr-wordmark-192.png` },
         },
       },
     ],
@@ -539,7 +539,7 @@ const pageConfigs = [
         "@type": "Organization",
         name: BRAND,
         url: SITE_URL,
-        logo: `${SITE_URL}/brand/knoledgr-app-icon.svg`,
+        logo: `${SITE_URL}/logo/knoledgr-wordmark-192.png`,
       },
       {
         "@context": "https://schema.org",
@@ -644,7 +644,7 @@ const pageConfigs = [
           name: BRAND,
           logo: {
             "@type": "ImageObject",
-            url: `${SITE_URL}/brand/knoledgr-app-icon.svg`,
+            url: `${SITE_URL}/logo/knoledgr-wordmark-192.png`,
           },
         },
       },

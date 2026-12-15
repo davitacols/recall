@@ -125,8 +125,8 @@
 /* Layout */
 .cd-layout {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 340px;
-  gap: 20px;
+  grid-template-columns: minmax(0, 1fr) clamp(260px, 25%, 320px);
+  gap: clamp(24px, 3vw, 48px);
   align-items: start;
 }
 .cd-main { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
@@ -263,26 +263,18 @@
 .cd-composer { margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--app-border-subtle); }
 .cd-composer-label { font-size: 16px; font-weight: 600; color: var(--app-text); margin: 0 0 8px; }
 
-/* Right rail */
-.cd-rail { display: flex; flex-direction: column; gap: 16px; position: sticky; top: 76px; }
-.cd-rail-card {
-  background: var(--app-surface);
-  border: 1px solid var(--app-border);
-  border-radius: 16px;
-  padding: 18px;
-  box-shadow: var(--ui-shadow-sm);
+/* Conversation context */
+.cd-rail {
+  min-width: 0;
+  border-inline-start: 1px solid var(--app-border);
+  padding-inline-start: 20px;
+  scroll-margin-top: calc(var(--atlas-topnav-h, 68px) + 16px);
 }
-.cd-rail-title {
-  font-size: 14px;
-  font-weight: 700;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
-  color: var(--app-muted);
-  margin: 0 0 12px;
-}
-.cd-details { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.cd-detail-label { font-size: 14px; font-weight: 600; color: var(--app-muted); text-transform: uppercase; letter-spacing: 0.03em; }
-.cd-detail-value { font-size: 17px; font-weight: 600; color: var(--app-text); margin-top: 2px; text-transform: capitalize; }
+
+.cd-rail > .record-section:first-child { border-top: 0; padding-top: 4px; }
+.cd-rail > .record-section:first-child .atlas-btn { margin-top: 4px; }
+.cd-record-type { text-transform: capitalize; }
+.cd-context-jump.cd-btn { display: none; }
 
 .cd-loading { min-height: 320px; display: grid; place-items: center; }
 .cd-spinner {
@@ -296,7 +288,8 @@
 
 @media (max-width: 1040px) {
   .cd-layout { grid-template-columns: 1fr; }
-  .cd-rail { position: static; }
+  .cd-rail { border-inline-start: 0; border-top: 1px solid var(--app-border); padding: 18px 0 0; }
+  .cd-context-jump.cd-btn { display: inline-flex; }
 }
 
 /* Where a captured conversation came from.

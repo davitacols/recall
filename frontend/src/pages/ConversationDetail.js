@@ -8,6 +8,7 @@ import {
   ChatBubbleLeftRightIcon,
   CheckCircleIcon,
   InboxArrowDownIcon,
+  InformationCircleIcon,
   ExclamationTriangleIcon,
   HandThumbUpIcon,
   LightBulbIcon,
@@ -138,6 +139,7 @@ export default function ConversationDetail() {
   const { addToast } = useToast();
 
   const [conversation, setConversation] = useState(null);
+  const [contextRefresh, setContextRefresh] = useState(0);
   const [replies, setReplies] = useState([]);
 
   // Frame the agent dock around this conversation thread.
@@ -487,6 +489,7 @@ export default function ConversationDetail() {
         </div>
 
         <div className="cd-actions">
+          <a className="cd-btn cd-context-jump" href="#conversation-context">Details &amp; links</a>
           {/* Convert is the one deliberate act in the whole loop, and it was
               styled as a secondary next to Ask Recall. When the conversation
               has already been converted there is nothing to press: the button
@@ -606,48 +609,24 @@ export default function ConversationDetail() {
           </section>
         </div>
 
-        {/* Right rail */}
-        <aside className="cd-rail">
-          <div className="cd-rail-card">
-            <p className="cd-rail-title">Details</p>
-            <div className="cd-details">
-              <div>
-                <div className="cd-detail-label">Type</div>
-                <div className="cd-detail-value">{type}</div>
-              </div>
-              <div>
-                <div className="cd-detail-label">Author</div>
-                <div className="cd-detail-value" style={{ textTransform: "none" }}>{authorName}</div>
-              </div>
-              <div>
-                <div className="cd-detail-label">Replies</div>
-                <div className="cd-detail-value">{replyCount}</div>
-              </div>
-              <div>
-                <div className="cd-detail-label">Reactions</div>
-                <div className="cd-detail-value">{reactionTotal}</div>
-              </div>
-              <div>
-                <div className="cd-detail-label">Created</div>
-                <div className="cd-detail-value" style={{ textTransform: "none" }}>{createdLabel}</div>
-              </div>
-              <div>
-                <div className="cd-detail-label">Updated</div>
-                <div className="cd-detail-value" style={{ textTransform: "none" }}>{updatedLabel}</div>
-              </div>
-            </div>
-            <div style={{ marginTop: 14 }}>
-              <QuickLink sourceType="conversations.conversation" sourceId={id} />
-            </div>
-          </div>
+        <aside className="cd-rail" id="conversation-context" aria-label="Conversation context" tabIndex={-1}>
+          <section className="record-section">
+            <h2 className="record-heading"><InformationCircleIcon aria-hidden="true" />Details</h2>
+            <dl className="record-metadata">
+              <div><dt>Type</dt><dd className="cd-record-type">{type}</dd></div>
+              <div><dt>Author</dt><dd>{authorName}</dd></div>
+              <div><dt>Created</dt><dd>{createdLabel}</dd></div>
+              {updatedLabel !== createdLabel && <div><dt>Updated</dt><dd>{updatedLabel}</dd></div>}
+            </dl>
+            <QuickLink
+              sourceType="conversations.conversation"
+              sourceId={id}
+              onLinked={() => setContextRefresh((current) => current + 1)}
+            />
+          </section>
 
-          <div className="cd-rail-card">
-            <AIAssistant content={conversation?.content} contentType="conversation" onApply={handleApplyAI} />
-          </div>
-
-          <div className="cd-rail-card">
-            <ContextPanel contentType="conversations.conversation" objectId={id} />
-          </div>
+          <AIAssistant key={id} content={conversation?.content} contentType="conversation" onApply={handleApplyAI} />
+          <ContextPanel key={id} contentType="conversations.conversation" objectId={id} refreshKey={contextRefresh} />
         </aside>
       </div>
     </div>

@@ -15,6 +15,8 @@ from .mention_parser import sync_conversation_mentions
 from .reply_service import create_reply
 from apps.organizations.activity import log_activity
 from apps.organizations.models import User
+from apps.knowledge.ai_provider import AIUnavailable, require_workspace_ai
+from apps.knowledge.text_utils import usable_generated_text
 from apps.knowledge.unified_models import UnifiedActivity
 
 class ConversationPagination(PageNumberPagination):
@@ -107,7 +109,7 @@ def conversations(request):
                 'source_url': conv.source_url,
                 'reply_count': conv.reply_count,
                 'view_count': conv.view_count,
-                'ai_summary': conv.ai_summary,
+                'ai_summary': usable_generated_text(conv.ai_summary),
                 'ai_keywords': conv.ai_keywords,
                 'is_pinned': conv.is_pinned,
                 'is_closed': conv.is_closed,
@@ -247,7 +249,7 @@ def conversation_detail(request, conversation_id):
                 'author_avatar': conversation.author.avatar.url if conversation.author.avatar else None,
                 'created_at': conversation.created_at,
                 'updated_at': conversation.updated_at,
-                'ai_summary': conversation.ai_summary,
+                'ai_summary': usable_generated_text(conversation.ai_summary),
                 'ai_action_items': conversation.ai_action_items,
                 'ai_keywords': conversation.ai_keywords,
                 'view_count': conversation.view_count,
@@ -530,19 +532,20 @@ def explain_simply(request, conversation_id):
             organization=request.user.organization
         )
         
+        require_workspace_ai(request.user.organization)
         from apps.conversations.ai_processor import generate_simple_explanation
         
         simple_text = generate_simple_explanation(
             title=conversation.title,
             content=conversation.content,
-            summary=conversation.ai_summary
+            summary=usable_generated_text(conversation.ai_summary)
         )
         
         return Response({'simple_explanation': simple_text})
     except Conversation.DoesNotExist:
         return Response({'error': 'Conversation not found'}, status=status.HTTP_404_NOT_FOUND)
-    except Exception as e:
-        return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    except AIUnavailable as error:
+        return Response({'error': str(error), 'code': error.code}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
 @api_view(['POST'])
 def add_reaction(request, conversation_id):
@@ -620,6 +623,7 @@ def check_complexity(request, conversation_id):
             organization=request.user.organization
         )
         
+        require_workspace_ai(request.user.organization)
         from apps.conversations.ai_processor import AIProcessor
         processor = AIProcessor()
         
@@ -631,8 +635,8 @@ def check_complexity(request, conversation_id):
         return Response(complexity)
     except Conversation.DoesNotExist:
         return Response({'error': 'Conversation not found'}, status=status.HTTP_404_NOT_FOUND)
-    except Exception as e:
-        return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    except AIUnavailable as error:
+        return Response({'error': str(error), 'code': error.code}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
 @api_view(['GET'])
 def conversation_timeline(request, conversation_id):
@@ -824,7 +828,7 @@ def generate_share_link(request, conversation_id):
         return Response({
             'share_url': f"/share/{token}",
             'title': conversation.title,
-            'summary': conversation.ai_summary or conversation.content[:200]
+            'summary': usable_generated_text(conversation.ai_summary) or conversation.content[:200]
         })
     except Conversation.DoesNotExist:
         return Response({'error': 'Conversation not found'}, status=status.HTTP_404_NOT_FOUND)
@@ -923,12 +927,13 @@ def generate_plain_language(request, conversation_id):
             organization=request.user.organization
         )
         
+        require_workspace_ai(request.user.organization)
         from .ai_processor import generate_simple_explanation
         
         plain_text = generate_simple_explanation(
             title=conversation.title,
             content=conversation.content,
-            summary=conversation.ai_summary
+            summary=usable_generated_text(conversation.ai_summary)
         )
         
         # Save to conversation
@@ -938,8 +943,8 @@ def generate_plain_language(request, conversation_id):
         return Response({'plain_language_summary': plain_text})
     except Conversation.DoesNotExist:
         return Response({'error': 'Conversation not found'}, status=status.HTTP_404_NOT_FOUND)
-    except Exception as e:
-        return Response({'error': str(e)}, status=status.HTTP_500_INTERNAL_SERVER_ERROR)
+    except AIUnavailable as error:
+        return Response({'error': str(error), 'code': error.code}, status=status.HTTP_503_SERVICE_UNAVAILABLE)
 
 @api_view(['POST'])
 def add_code_link(request, conversation_id):

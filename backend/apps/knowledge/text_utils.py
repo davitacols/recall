@@ -70,3 +70,16 @@ def to_plain_text(value, limit: int | None = None, ellipsis: str = '...') -> str
     if last_space > limit * 0.6:
         cut = cut[:last_space]
     return f'{cut.rstrip()}{ellipsis}'
+
+
+def usable_generated_text(value):
+    """Discard failure messages written into generated-content fields by older releases."""
+    if not isinstance(value, str):
+        return ''
+    text = value.strip()
+    plain = to_plain_text(text)
+    if re.match(r'^(?:AI processing error:|Summary unavailable:|Error code:\s*\d{3}\b)', plain, re.I):
+        return ''
+    if plain.lower() in {'content too short to summarize.', 'unable to generate summary at this time.'}:
+        return ''
+    return text

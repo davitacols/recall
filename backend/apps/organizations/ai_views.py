@@ -1,68 +1,64 @@
+from rest_framework import serializers, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from rest_framework import status
+
+from apps.knowledge.ai_provider import AIUnavailable, require_workspace_ai
+from apps.knowledge.text_utils import to_plain_text
+
 from .ai_service import AIService
+
+
+class InsightInput(serializers.Serializer):
+    title = serializers.CharField(max_length=255, required=False, allow_blank=True)
+    content = serializers.CharField(required=False, allow_blank=True)
+    content_type = serializers.CharField(max_length=70, default='conversation')
+
+
+def _run_insight(request, operation, *, include_excerpt=False, min_length=1):
+    serializer = InsightInput(data=request.data)
+    serializer.is_valid(raise_exception=True)
+    fields = serializer.validated_data
+    content = '\n\n'.join(value for value in (fields.get('title'), fields.get('content')) if value)
+    if len(content) < min_length:
+        return Response({'error': 'Add more content to generate insights.'}, status=status.HTTP_400_BAD_REQUEST)
+
+    try:
+        require_workspace_ai(request.user.organization)
+        return Response(operation(content, fields['content_type']))
+    except AIUnavailable as error:
+        payload = {'error': str(error), 'code': error.code}
+        if include_excerpt:
+            payload['excerpt'] = to_plain_text(content, 420)
+        response_status = status.HTTP_403_FORBIDDEN if error.code == 'disabled' else status.HTTP_503_SERVICE_UNAVAILABLE
+        return Response(payload, status=response_status)
+
+
+@api_view(['POST'])
+@permission_classes([IsAuthenticated])
+def generate_insights(request):
+    return _run_insight(request, AIService.generate_insights, include_excerpt=True, min_length=10)
+
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def generate_summary(request):
-    """Generate AI summary of content"""
-    content = request.data.get('content', '')
-    title = request.data.get('title', '')
-    content_type = request.data.get('content_type', 'conversation')
-    
-    # Combine title and content
-    full_content = f"{title}\n\n{content}" if title else content
-    
-    if not full_content or len(full_content.strip()) < 10:
-        return Response({
-            'summary': 'Content too short to summarize.',
-            'error': 'Insufficient content'
-        })
-    
-    try:
-        summary = AIService.generate_summary(full_content, content_type)
-        return Response({'summary': summary})
-    except Exception as e:
-        return Response({
-            'summary': 'Unable to generate summary at this time.',
-            'error': str(e)
-        })
+    return _run_insight(request, lambda content, kind: {'summary': AIService.generate_summary(content, kind)}, min_length=10)
+
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def suggest_related(request):
-    """Get AI suggestions for related content"""
-    content = request.data.get('content', '')
-    content_type = request.data.get('content_type', 'conversation')
-    
-    if not content:
-        return Response({'error': 'Content required'}, status=status.HTTP_400_BAD_REQUEST)
-    
-    suggestions = AIService.suggest_related_content(content, content_type)
-    return Response({'suggestions': suggestions})
+    return _run_insight(request, lambda content, kind: {'suggestions': AIService.suggest_related_content(content, kind)})
+
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def extract_actions(request):
-    """Extract action items from content"""
-    content = request.data.get('content', '')
-    
-    if not content:
-        return Response({'error': 'Content required'}, status=status.HTTP_400_BAD_REQUEST)
-    
-    action_items = AIService.extract_action_items(content)
-    return Response({'action_items': action_items})
+    return _run_insight(request, lambda content, kind: {'action_items': AIService.extract_action_items(content)})
+
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def suggest_tags(request):
-    """Suggest tags for content"""
-    content = request.data.get('content', '')
-    
-    if not content:
-        return Response({'error': 'Content required'}, status=status.HTTP_400_BAD_REQUEST)
-    
-    tags = AIService.suggest_tags(content)
-    return Response({'tags': tags})
+    return _run_insight(request, lambda content, kind: {'tags': AIService.suggest_tags(content)})

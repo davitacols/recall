@@ -1,27 +1,10 @@
-import anthropic
 import json
-from django.conf import settings
+from apps.knowledge.ai_provider import generate_text
 
 class AIProcessor:
-    def __init__(self):
-        self.client = anthropic.Anthropic(
-            api_key=settings.ANTHROPIC_API_KEY,
-            timeout=20.0,
-            max_retries=1,
-        )
-    
     def _call_claude(self, prompt, max_tokens=1000):
-        try:
-            message = self.client.messages.create(
-                model="claude-haiku-4-5-20251001",
-                max_tokens=max_tokens,
-                messages=[{"role": "user", "content": prompt}]
-            )
-            return message.content[0].text
-        except Exception as e:
-            print(f"Claude API error: {str(e)}")
-            return f"AI processing error: {str(e)}"
-    
+        return generate_text(prompt, max_tokens)
+
     def generate_summary(self, content):
         prompt = f"""Summarize this workplace conversation in 2-3 sentences, focusing on key points and decisions:
 
@@ -41,7 +24,7 @@ Action items:"""
         result = self._call_claude(prompt, 300)
         try:
             return json.loads(result)
-        except:
+        except ValueError:
             return []
     
     def extract_keywords(self, content):
@@ -55,7 +38,7 @@ Keywords:"""
         result = self._call_claude(prompt, 100)
         try:
             return json.loads(result)
-        except:
+        except ValueError:
             return []
     
     def generate_simple_explanation(self, title, content, summary=None):
@@ -103,7 +86,7 @@ Analysis:"""
         result = self._call_claude(prompt, 400)
         try:
             return json.loads(result)
-        except:
+        except ValueError:
             return {
                 'is_complex': False,
                 'complexity_score': 0,

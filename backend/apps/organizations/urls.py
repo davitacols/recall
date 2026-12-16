@@ -167,6 +167,7 @@ urlpatterns = [
     path('paypal/activate/', paypal_views.activate_paypal_subscription),
     
     # AI Features
+    path('ai/insights/', ai_views.generate_insights),
     path('ai/summary/', ai_views.generate_summary),
     path('ai/suggestions/', ai_views.suggest_related),
     path('ai/actions/', ai_views.extract_actions),

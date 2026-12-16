@@ -4,47 +4,44 @@ import api from "../services/api";
 import { Button } from "./atlas";
 import "./RecordSidebar.css";
 
-const INSIGHT_REQUESTS = [
-  { endpoint: "summary", field: "summary" },
-  { endpoint: "suggestions", field: "suggestions" },
-  { endpoint: "actions", field: "action_items" },
-  { endpoint: "tags", field: "tags" },
-];
+const INSIGHT_MESSAGES = {
+  billing: "AI insights are paused because the provider’s credits are exhausted.",
+  disabled: "AI processing is disabled for this workspace.",
+  unconfigured: "AI is not configured for this deployment.",
+  authorization: "The AI provider could not authorize this request.",
+};
 
 export default function AIAssistant({ content, contentType = "conversation", onApply }) {
   const [loading, setLoading] = useState(false);
   const [insights, setInsights] = useState(null);
-  const [error, setError] = useState("");
+  const [failure, setFailure] = useState(null);
 
   if (!String(content || "").trim()) return null;
 
   async function generate() {
+    if (loading) return;
     setLoading(true);
-    setError("");
+    setFailure(null);
     try {
-      const results = await Promise.allSettled(INSIGHT_REQUESTS.map(({ endpoint }) =>
-        api.post(`/api/organizations/ai/${endpoint}/`, {
-          content,
-          ...(endpoint === "summary" || endpoint === "suggestions" ? { content_type: contentType } : {}),
-        }, { skipAuthRedirect: true })
-      ));
-      const next = Object.fromEntries(INSIGHT_REQUESTS.map(({ field }, index) => {
-        const result = results[index];
-        return [field, result.status === "fulfilled" ? result.value.data?.[field] : undefined];
-      }));
-      if (typeof next.summary !== "string" && ![next.suggestions, next.action_items, next.tags].some(Array.isArray)) {
-        setError("Couldn’t generate insights. Try again.");
-        return;
-      }
+      const { data } = await api.post(
+        "/api/organizations/ai/insights/",
+        { content, content_type: contentType },
+        { skipAuthRedirect: true }
+      );
       setInsights({
-        summary: typeof next.summary === "string" ? next.summary : "",
-        suggestions: Array.isArray(next.suggestions) ? next.suggestions : [],
-        actionItems: Array.isArray(next.action_items) ? next.action_items : [],
-        tags: Array.isArray(next.tags) ? next.tags : [],
+        summary: typeof data?.summary === "string" ? data.summary : "",
+        suggestions: Array.isArray(data?.suggestions) ? data.suggestions : [],
+        actionItems: Array.isArray(data?.action_items) ? data.action_items : [],
+        tags: Array.isArray(data?.tags) ? data.tags : [],
       });
-      if (results.some((result) => result.status === "rejected")) {
-        setError("Some insights couldn’t be generated.");
-      }
+    } catch (error) {
+      const data = error.response?.data;
+      const message = INSIGHT_MESSAGES[data?.code]
+        || (error.response?.status === 400 ? "Add more content to generate insights." : "AI insights are temporarily unavailable.");
+      setFailure({
+        message,
+        excerpt: typeof data?.excerpt === "string" ? data.excerpt : "",
+      });
     } finally {
       setLoading(false);
     }
@@ -57,8 +54,17 @@ export default function AIAssistant({ content, contentType = "conversation", onA
       <h2 className="record-heading" id="conversation-insights-title">
         <SparklesIcon aria-hidden="true" />AI insights
       </h2>
-      {!insights && <p className="record-note">Summarize the thread and surface next steps.</p>}
-      {error && <p className="record-message" role="alert">{error}</p>}
+      {!insights && !failure && <p className="record-note">Summarize the thread and surface next steps.</p>}
+      {failure && (
+        <div role="status">
+          <p className="record-message">{failure.message}</p>
+          {failure.excerpt && !insights && (
+            <div className="record-insights">
+              <Result title="Source excerpt"><p>{failure.excerpt}</p></Result>
+            </div>
+          )}
+        </div>
+      )}
       {insights && (
         <div className="record-insights" aria-live="polite">
           {!hasInsights && <p className="record-note">No insights were returned.</p>}
@@ -82,9 +88,11 @@ export default function AIAssistant({ content, contentType = "conversation", onA
       )}
       <div className="record-actions">
         <Button size="sm" isLoading={loading} aria-busy={loading} onClick={generate}>
-          {loading ? "Generating…" : insights ? "Regenerate" : "Generate insights"}
+          {loading ? "Generating…" : failure ? "Retry" : insights ? "Regenerate" : "Generate insights"}
         </Button>
-        {insights && <Button size="sm" appearance="subtle" onClick={() => { setInsights(null); setError(""); }}>Hide results</Button>}
+        {(insights || failure) && (
+          <Button size="sm" appearance="subtle" onClick={() => { setInsights(null); setFailure(null); }}>Hide results</Button>
+        )}
       </div>
     </section>
   );

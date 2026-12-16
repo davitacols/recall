@@ -1,12 +1,5 @@
 import logging
 import re
-from html import unescape
-
-from django.utils.html import strip_tags
-
-# Closing block tags carry a sentence break; stripping them with nothing in
-# their place fuses the words on either side.
-_BLOCK_END_RE = re.compile(r'</(p|div|li|h[1-6]|blockquote|tr|td|section|article)>', re.I)
 
 from django.contrib.contenttypes.models import ContentType
 from django.db.models import Count, Q
@@ -16,6 +9,7 @@ from apps.business.models import Meeting, Task
 from apps.conversations.models import Conversation
 from apps.decisions.models import Decision
 from apps.knowledge.unified_models import ContentLink, ContextPanel
+from apps.knowledge.text_utils import to_plain_text, usable_generated_text
 
 logger = logging.getLogger(__name__)
 
@@ -542,10 +536,10 @@ class ContextEngine:
             getattr(content_object, 'description', ''),
             getattr(content_object, 'content', ''),
             getattr(content_object, 'rationale', ''),
-            getattr(content_object, 'ai_summary', ''),
+            usable_generated_text(getattr(content_object, 'ai_summary', '')),
             getattr(content_object, 'context_reason', ''),
             getattr(content_object, 'why_this_matters', ''),
-            getattr(content_object, 'plain_language_summary', ''),
+            usable_generated_text(getattr(content_object, 'plain_language_summary', '')),
         ]
         for token in re.findall(r'[a-z0-9]{4,}', ' '.join(fragment for fragment in text_fragments if fragment).lower()):
             add_term(token)
@@ -563,19 +557,12 @@ class ContextEngine:
             'context_reason',
             'why_this_matters',
         ):
-            value = (getattr(content_object, attribute, '') or '').strip()
-            if not value:
-                continue
-            # These fields hold editor HTML or captured markup, and this
-            # preview is displayed as plain text — slicing it raw put tags on
-            # screen and cut them mid-attribute. Block boundaries become a
-            # space so the last word of a paragraph does not fuse to the first
-            # word of the next.
-            value = _BLOCK_END_RE.sub(' ', value)
-            value = ' '.join(unescape(strip_tags(value)).split())
-            if not value:
-                continue
-            return f"{value[:157]}..." if len(value) > 160 else value
+            value = getattr(content_object, attribute, '')
+            if attribute in {'ai_summary', 'plain_language_summary'}:
+                value = usable_generated_text(value)
+            preview = to_plain_text(value, 157)
+            if preview:
+                return preview
         return ''
 
     @staticmethod

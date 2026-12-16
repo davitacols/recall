@@ -30,6 +30,10 @@ function getContextCacheKey(contentType, objectId) {
   return `context_${contentType}_${objectId}`;
 }
 
+function isProviderErrorPreview(value) {
+  return /^(?:AI processing error:|Summary unavailable:|Error code:\s*\d{3}\b)/i.test(String(value || "").trim());
+}
+
 function getContextItemUrl(item) {
   if (item?.url) return item.url;
   switch (item?.content_type || item?.type) {
@@ -93,13 +97,15 @@ export default function ContextPanel({ contentType, objectId, refreshKey = 0 }) 
         if (cached) {
           try {
             const parsed = JSON.parse(cached);
-            if (Date.now() - parsed.timestamp < 3600000) {
+            const stalePreview = parsed.data?.suggested_links?.some((item) => isProviderErrorPreview(item.preview));
+            if (!stalePreview && Date.now() - parsed.timestamp < 3600000) {
               if (active) {
                 setContext(parsed.data);
                 setLoading(false);
               }
               return;
             }
+            if (stalePreview) sessionStorage.removeItem(cacheKey);
           } catch (error) {
             sessionStorage.removeItem(cacheKey);
           }
@@ -226,7 +232,7 @@ export default function ContextPanel({ contentType, objectId, refreshKey = 0 }) 
                 <li className="record-list-item" key={key}>
                   {url ? <Link className="record-link" to={url}>{item.title}<ArrowUpRightIcon aria-hidden="true" /></Link>
                     : <p className="record-item-title">{item.title}</p>}
-                  {item.preview && <p className="record-note">{item.preview}</p>}
+                  {item.preview && !isProviderErrorPreview(item.preview) && <p className="record-note">{item.preview}</p>}
                   <div className="record-item-footer">
                     <div className="record-tags">
                       <span>{formatLinkTypeLabel(item.recommended_link_type)}</span>

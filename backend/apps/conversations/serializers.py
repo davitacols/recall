@@ -9,6 +9,7 @@ from .models import (
     Bookmark, Reaction, Badge, Document
 )
 from apps.decisions.models import Decision
+from apps.knowledge.text_utils import usable_generated_text
 from apps.organizations.models import User
 
 
@@ -60,7 +61,16 @@ class ConversationReplySerializer(serializers.ModelSerializer):
         ]
 
 
-class ConversationListSerializer(serializers.ModelSerializer):
+class ConversationSummarySerializer(serializers.ModelSerializer):
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        for field in ('ai_summary', 'plain_language_summary'):
+            if field in data:
+                data[field] = usable_generated_text(data[field])
+        return data
+
+
+class ConversationListSerializer(ConversationSummarySerializer):
     """Lightweight serializer for conversation lists"""
     author = UserSerializer(read_only=True)
     tags = TagSerializer(many=True, read_only=True)
@@ -75,7 +85,7 @@ class ConversationListSerializer(serializers.ModelSerializer):
         ]
 
 
-class ConversationDetailSerializer(serializers.ModelSerializer):
+class ConversationDetailSerializer(ConversationSummarySerializer):
     """Full serializer for conversation detail view"""
     author = UserSerializer(read_only=True)
     owner = UserSerializer(read_only=True)

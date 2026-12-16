@@ -22,9 +22,11 @@ import {
 import { StarIcon as StarSolidIcon } from "@heroicons/react/24/solid";
 import { useTheme } from "../utils/ThemeAndAccessibility";
 import { useToast } from "../components/Toast";
+import { Avatar } from "../components/atlas";
 import api from "../services/api";
 import MentionTagInput from "../components/MentionTagInput";
 import RichText from "../components/RichText";
+import RecordTextEditor from "../components/RecordTextEditor";
 import { getAvatarUrl } from "../utils/avatarUtils";
 import AIAssistant from "../components/AIAssistant";
 import ContextPanel from "../components/ContextPanel";
@@ -52,16 +54,13 @@ function typeMeta(postType) {
   return map[t] || { Icon: ChatBubbleLeftRightIcon };
 }
 
-function initial(name) {
-  return String(name || "U").trim().charAt(0).toUpperCase();
-}
-
 function ReplyItem({ reply, depth = 0, onEdit, onDelete, currentUserId }) {
   const [isEditing, setIsEditing] = useState(false);
   const [editContent, setEditContent] = useState(reply.content);
 
   const authorName = typeof reply.author === "string" ? reply.author : reply.author?.username || "Unknown";
   const avatarUrl = getAvatarUrl(reply.author?.avatar || reply.author_avatar);
+  const fallbackAvatar = getAvatarUrl(reply.author?.avatar_url);
   const isOwner = Number(reply.author?.id || reply.author_id) === Number(currentUserId);
 
   const save = async () => {
@@ -74,9 +73,7 @@ function ReplyItem({ reply, depth = 0, onEdit, onDelete, currentUserId }) {
       <div className="cd-reply-inner">
         <div className="cd-reply-head">
           <div className="cd-reply-author">
-            <span className="cd-reply-avatar">
-              {avatarUrl ? <img src={avatarUrl} alt={authorName} /> : initial(authorName)}
-            </span>
+            <Avatar name={authorName} src={avatarUrl} fallbackSrc={fallbackAvatar} size="sm" />
             <div>
               <div className="cd-reply-name">{authorName}</div>
               <div className="cd-reply-date">{new Date(reply.created_at).toLocaleDateString()}</div>
@@ -96,7 +93,8 @@ function ReplyItem({ reply, depth = 0, onEdit, onDelete, currentUserId }) {
 
         {isEditing ? (
           <>
-            <textarea
+            <RecordTextEditor
+              label="Reply"
               className="cd-edit-area"
               style={{ minHeight: 90 }}
               value={editContent}
@@ -109,7 +107,7 @@ function ReplyItem({ reply, depth = 0, onEdit, onDelete, currentUserId }) {
           </>
         ) : (
           <div className="cd-reply-body">
-            <RichText content={reply.content} className="memory-prose" />
+            <RichText record content={reply.content} />
           </div>
         )}
       </div>
@@ -423,7 +421,8 @@ export default function ConversationDetail() {
   }
 
   const authorName = typeof conversation.author === "string" ? conversation.author : conversation.author?.username || "Unknown";
-  const avatarUrl = getAvatarUrl(conversation.author_avatar || conversation.author?.avatar);
+  const avatarUrl = getAvatarUrl(conversation.author?.avatar || conversation.author_avatar);
+  const fallbackAvatar = getAvatarUrl(conversation.author?.avatar_url);
   const replyCount = replies.length;
   const reactionTotal = (reactions.reactions || []).reduce((a, r) => a + (r.count || 0), 0);
   const type = (conversation.post_type || "discussion").replace("_", " ");
@@ -475,9 +474,7 @@ export default function ConversationDetail() {
         )}
 
         <div className="cd-byline">
-          <span className="cd-avatar">
-            {avatarUrl ? <img src={avatarUrl} alt={authorName} /> : initial(authorName)}
-          </span>
+          <Avatar name={authorName} src={avatarUrl} fallbackSrc={fallbackAvatar} />
           <div>
             <div className="cd-byline-name">{authorName}</div>
             <div className="cd-byline-meta">
@@ -543,10 +540,10 @@ export default function ConversationDetail() {
           {/* Original post */}
           <section className="cd-card memory-reader">
             {isEditingPost ? (
-              <textarea className="cd-edit-area" value={editContent} onChange={(e) => setEditContent(e.target.value)} rows={10} />
+              <RecordTextEditor label="Conversation body" className="cd-edit-area" value={editContent} onChange={(e) => setEditContent(e.target.value)} rows={10} />
             ) : (
               <div className="cd-content">
-                <RichText content={conversation.content} className="memory-prose" />
+                <RichText record content={conversation.content} />
               </div>
             )}
 
@@ -590,7 +587,9 @@ export default function ConversationDetail() {
             <div className="cd-composer">
               <p className="cd-composer-label">Add a reply</p>
               <form onSubmit={handleSubmitReply}>
-                <MentionTagInput
+                <RecordTextEditor
+                  label="New reply"
+                  inputComponent={MentionTagInput}
                   value={newReply}
                   onChange={(e) => setNewReply(e.target.value)}
                   placeholder="Share your thoughts…"

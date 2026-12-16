@@ -33,6 +33,7 @@ function hashColor(seed) {
  */
 export default function Avatar({
   src,
+  fallbackSrc,
   name = "",
   size = "md",
   presence,
@@ -40,9 +41,9 @@ export default function Avatar({
   className = "",
 }) {
   const s = sizes[size] || sizes.md;
-  const [imageFailed, setImageFailed] = useState(false);
+  const [failedSources, setFailedSources] = useState([]);
   const [bg, fg] = hashColor(name);
-  const showImage = Boolean(src) && !imageFailed;
+  const image = [src, fallbackSrc].find((source) => source && !failedSources.includes(source));
   const initials = name
     .trim()
     .split(/\s+/)
@@ -51,8 +52,8 @@ export default function Avatar({
     .join("");
 
   useEffect(() => {
-    setImageFailed(false);
-  }, [src]);
+    setFailedSources([]);
+  }, [src, fallbackSrc]);
 
   return (
     <span
@@ -74,7 +75,7 @@ export default function Avatar({
           overflow: "hidden",
           display: "grid",
           placeItems: "center",
-          background: showImage ? "var(--n30)" : bg,
+          background: image ? "var(--n30)" : bg,
           color: fg,
           fontSize: s.font,
           fontWeight: 700,
@@ -82,11 +83,11 @@ export default function Avatar({
           lineHeight: 1,
         }}
       >
-        {showImage ? (
+        {image ? (
           <img
-            src={src}
+            src={image}
             alt={name}
-            onError={() => setImageFailed(true)}
+            onError={() => setFailedSources((failed) => [...failed, image])}
             style={{ width: "100%", height: "100%", objectFit: "cover" }}
           />
         ) : (

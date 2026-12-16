@@ -10,6 +10,7 @@ import { useToast } from "../components/Toast";
 import RecordPageHeader from "../components/RecordPageHeader";
 import "../components/RecordSidebar.css";
 import RichText from "../components/RichText";
+import RecordTextEditor from "../components/RecordTextEditor";
 import {
   Avatar,
   Button,
@@ -192,21 +193,26 @@ export default function DocumentDetail() {
 
   useEffect(() => {
     const elements = bodyRef.current?.querySelectorAll("h1, h2, h3") || [];
-    setHeadings(Array.from(elements).flatMap((heading, index) => {
+    const outline = Array.from(elements).flatMap((heading, index) => {
       const text = heading.textContent.trim();
       if (!text) return [];
       const id = `page-heading-${index + 1}`;
       heading.id = id;
       return [{ id, text, level: Number(heading.tagName[1]) }];
-    }));
+    });
+    setHeadings(outline);
+    const target = outline.find(({ id }) => window.location.hash === `#${id}`);
+    if (!target) return undefined;
+    const frame = window.requestAnimationFrame(() => document.getElementById(target.id)?.scrollIntoView());
+    return () => window.cancelAnimationFrame(frame);
   }, [doc?.content, editing, loading]);
 
   const sharePage = async () => {
     try {
       const url = new URL(window.location.href);
-      url.hash = "";
+      if (!/^#page-heading-\d+$/.test(url.hash)) url.hash = "";
       await navigator.clipboard.writeText(url.href);
-      toast.success?.("Page link copied");
+      toast.success?.(url.hash ? "Section link copied" : "Page link copied");
     } catch {
       toast.error?.("Couldn't copy the page link. You can copy it from the address bar.");
     }
@@ -280,7 +286,7 @@ export default function DocumentDetail() {
                 </select>
               </Field>
               <Field label="Content" htmlFor="edit-page-content" helpText="Plain text, Markdown, or HTML.">
-                <textarea id="edit-page-content" value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} className="atlas-input" rows={18} />
+                <RecordTextEditor label="Content" id="edit-page-content" value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} className="atlas-input" rows={18} />
               </Field>
             </form>
           ) : (
@@ -301,7 +307,7 @@ export default function DocumentDetail() {
                 </div>
               ) : null}
               {doc.content ? (
-                <div ref={bodyRef}><RichText content={doc.content} className="atlas-article" /></div>
+                <div ref={bodyRef}><RichText record content={doc.content} /></div>
               ) : (
                 <p style={{ color: "var(--app-text-disabled)", fontSize: 14 }}>This page has no content yet.</p>
               )}
@@ -335,9 +341,7 @@ export default function DocumentDetail() {
                       <strong>{c.author_name || c.user_name || "User"}</strong>
                       <span style={{ marginLeft: 8, color: "var(--app-muted)" }}>{formatDate(c.created_at)}</span>
                     </div>
-                    <p style={{ margin: "4px 0 0", fontSize: 14, color: "var(--app-text)", whiteSpace: "pre-wrap" }}>
-                      {c.content || c.body}
-                    </p>
+                    <div className="record-comment-body"><RichText record content={c.content || c.body} /></div>
                   </div>
                 </div>
               ))}
@@ -352,7 +356,7 @@ export default function DocumentDetail() {
               <h2>On this page</h2>
               <nav className="memory-outline" aria-label="On this page">
                 {headings.map((heading) => (
-                  <a key={heading.id} href={`#${heading.id}`} style={{ paddingInlineStart: (heading.level - 1) * 10 }}>
+                  <a key={heading.id} href={`#${heading.id}`} style={{ paddingInlineStart: Math.min(heading.level - 1, 3) * 10 }}>
                     {heading.text}
                   </a>
                 ))}

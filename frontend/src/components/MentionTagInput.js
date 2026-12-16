@@ -1,12 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
 
-const MentionTagInput = ({ value, onChange, placeholder, rows = 4, darkMode = false }) => {
+const MentionTagInput = ({ value, onChange, placeholder, rows = 4, darkMode = false, inputRef, "aria-label": ariaLabel }) => {
   const [showSuggestions, setShowSuggestions] = useState(false);
   const [suggestions, setSuggestions] = useState([]);
   const [suggestionType, setSuggestionType] = useState(null); // 'mention' or 'tag'
   const [selectedIndex, setSelectedIndex] = useState(0);
   const [cursorPosition, setCursorPosition] = useState(0);
-  const textareaRef = useRef(null);
+  const ownRef = useRef(null);
+  const textareaRef = inputRef || ownRef;
 
   useEffect(() => {
     const textarea = textareaRef.current;
@@ -141,6 +142,7 @@ const MentionTagInput = ({ value, onChange, placeholder, rows = 4, darkMode = fa
     <div className="relative">
       <textarea
         ref={textareaRef}
+        aria-label={ariaLabel}
         value={value}
         onChange={handleChange}
         onKeyDown={handleKeyDown}
@@ -150,14 +152,13 @@ const MentionTagInput = ({ value, onChange, placeholder, rows = 4, darkMode = fa
         style={{
           width: '100%',
           padding: '12px',
-          backgroundColor: darkMode ? '#292524' : 'var(--app-surface-alt)',
-          color: darkMode ? 'var(--app-text)' : 'var(--app-text)',
-          border: `2px solid ${darkMode ? '#44403c' : 'var(--app-text)'}`,
-          borderRadius: '4px',
-          fontSize: '14px',
-          outline: 'none',
-          resize: 'none',
-          fontFamily: 'monospace'
+          backgroundColor: 'var(--app-surface)',
+          color: 'var(--app-text)',
+          border: '1px solid var(--app-border-strong)',
+          borderRadius: 8,
+          font: 'inherit',
+          lineHeight: 1.55,
+          resize: 'vertical'
         }}
       />
 

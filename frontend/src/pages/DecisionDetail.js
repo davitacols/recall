@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import RichText from "../components/RichText";
+import RecordTextEditor from "../components/RecordTextEditor";
 import {
   ArrowRightIcon,
   BoltIcon,
@@ -679,7 +680,8 @@ function OverviewTab({ decision, predictions, retros, why, description }) {
       >
         {editingWhy ? (
           <div className="di-why-editor">
-            <textarea
+            <RecordTextEditor
+              label="Rationale"
               className="di-why-input"
               value={whyDraft}
               autoFocus
@@ -704,7 +706,7 @@ function OverviewTab({ decision, predictions, retros, why, description }) {
           </div>
         ) : hasWhy ? (
           <div className="di-md">
-            <RichText content={decision.rationale} />
+            <RichText record content={decision.rationale} />
           </div>
         ) : (
           <div className="di-why-missing">
@@ -746,7 +748,8 @@ function OverviewTab({ decision, predictions, retros, why, description }) {
       >
         {editingDesc ? (
           <div className="di-why-editor">
-            <textarea
+            <RecordTextEditor
+              label="Description"
               className="di-why-input"
               value={descDraft}
               autoFocus
@@ -754,12 +757,6 @@ function OverviewTab({ decision, predictions, retros, why, description }) {
               placeholder="What was decided, and anything a reader needs to follow it."
               onChange={(e) => setDescDraft(e.target.value)}
             />
-            {/* Said where someone is about to hit the problem, not in a help
-                page they will never open. */}
-            <p className="di-editor-note">
-              Line breaks are kept. Leave a blank line between paragraphs, and
-              start a line with - for a bullet.
-            </p>
             <div className="di-why-actions">
               <button
                 type="button"
@@ -777,7 +774,7 @@ function OverviewTab({ decision, predictions, retros, why, description }) {
           </div>
         ) : decision.description ? (
           <div className="di-md">
-            <RichText content={decision.description} />
+            <RichText record content={decision.description} />
           </div>
         ) : (
           <p className="di-empty-note">Nothing recorded.</p>
@@ -786,7 +783,7 @@ function OverviewTab({ decision, predictions, retros, why, description }) {
       {decision.if_this_fails ? (
         <PanelCard title="If this fails…">
           <div className="di-md">
-            <RichText content={decision.if_this_fails} />
+            <RichText record content={decision.if_this_fails} />
           </div>
         </PanelCard>
       ) : null}
@@ -1188,7 +1185,7 @@ function TwinCard({ twin }) {
         <div className="di-twin-detail">
           {data.analysis ? (
             <div className="di-md">
-              <RichText content={data.analysis} />
+              <RichText record content={data.analysis} />
             </div>
           ) : data.status === "running" || data.status === "queued" ? (
             <p style={{ color: "var(--app-muted)", margin: 0 }}>The agent is still working…</p>
@@ -1251,19 +1248,19 @@ function RetroCard({ retro }) {
       {retro.summary ? (
         <div className="di-md di-retro-section">
           <p className="di-retro-label">Summary</p>
-          <RichText content={retro.summary} />
+          <RichText record content={retro.summary} />
         </div>
       ) : null}
       {retro.root_cause ? (
         <div className="di-md di-retro-section">
           <p className="di-retro-label">Root cause</p>
-          <RichText content={retro.root_cause} />
+          <RichText record content={retro.root_cause} />
         </div>
       ) : null}
       {retro.lesson ? (
         <div className="di-md di-retro-section di-retro-lesson">
           <p className="di-retro-label">Lesson</p>
-          <RichText content={retro.lesson} />
+          <RichText record content={retro.lesson} />
         </div>
       ) : null}
       {retro.tags?.length ? (

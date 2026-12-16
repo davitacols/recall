@@ -2,6 +2,7 @@
 Serializers for Conversations, Decisions, and Knowledge
 Provides consistent API response formats with context
 """
+from django.core.files.storage import FileSystemStorage
 from rest_framework import serializers
 from .models import (
     Conversation, ConversationReply, ActionItem, Tag, 
@@ -14,7 +15,20 @@ from apps.organizations.models import User
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ['id', 'username', 'full_name', 'email', 'avatar']
+        fields = ['id', 'username', 'full_name', 'email', 'avatar', 'avatar_url']
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        avatar = instance.avatar
+        # Local uploads can be missing after a storage migration. Keep remote
+        # storage lookups out of reply and mention serialization.
+        missing_upload = (
+            avatar and isinstance(avatar.storage, FileSystemStorage)
+            and not avatar.storage.exists(avatar.name)
+        )
+        if not avatar or missing_upload:
+            data['avatar'] = data['avatar_url'] or None
+        return data
 
 
 class TagSerializer(serializers.ModelSerializer):

@@ -25,15 +25,55 @@ import remarkGfm from "remark-gfm";
  * source at once, including the next integration that writes into them.
  */
 
-const REMARK_PLUGINS = [remarkGfm];
+// Add hard breaks to parsed text so Markdown syntax and code blocks keep
+// their original whitespace.
+function remarkSoftBreaks() {
+  return function transform(root) {
+    function visit(node) {
+      if (!node.children) return;
+      node.children = node.children.flatMap((child) => {
+        if (child.type !== "text" || !child.value.includes("\n")) {
+          visit(child);
+          return [child];
+        }
+        return child.value.split("\n").flatMap((value, index) =>
+          index ? [{ type: "break" }, { type: "text", value }] : [{ type: "text", value }]
+        );
+      });
+    }
+    visit(root);
+  };
+}
+
+const REMARK_PLUGINS = [remarkGfm, remarkSoftBreaks];
 
 // A tag we actually emit or that an editor produces. Deliberately not a
 // general "does this contain angle brackets" test: prose about generics or a
 // shell pipeline should stay markdown, not be reinterpreted as HTML.
-const HTML_RE = /<(\/?)(p|div|br|strong|b|em|i|u|s|ul|ol|li|h[1-6]|blockquote|pre|code|a|img|span|table|thead|tbody|tr|td|th)\b[^>]*>/i;
+const HTML_RE = /<(\/?)(p|div|br|strong|b|em|i|u|s|ul|ol|li|h[1-6]|blockquote|pre|code|a|img|span|table|caption|thead|tbody|tfoot|tr|td|th|hr)\b[^>]*>/i;
 
 export function looksLikeHtml(value) {
-  return HTML_RE.test(String(value || ""));
+  const content = String(value || "");
+  if (!HTML_RE.test(content)) return false;
+
+  // Literal HTML in fenced or inline code belongs to the Markdown renderer.
+  let fence = "";
+  const prose = content.split(/\r?\n/).map((line) => {
+    const marker = line.match(/^ {0,3}(`{3,}|~{3,})/)?.[1];
+    if (fence) {
+      if (marker?.[0] === fence[0] && marker.length >= fence.length && line.trim() === marker) {
+        fence = "";
+      }
+      return "";
+    }
+    if (marker) {
+      fence = marker;
+      return "";
+    }
+    return /^(?: {4}|\t)/.test(line) ? "" : line;
+  }).join("\n").replace(/(^|[^`])(`+)(?!`)[\s\S]*?\2(?!`)/g, "$1");
+
+  return HTML_RE.test(prose);
 }
 
 /**
@@ -88,73 +128,80 @@ const SANITIZE_CONFIG = {
     "h1", "h2", "h3", "h4", "h5", "h6",
     "blockquote", "pre", "code",
     "a", "img",
-    "table", "thead", "tbody", "tr", "td", "th",
+    "table", "caption", "thead", "tbody", "tfoot", "tr", "td", "th",
   ],
-  ALLOWED_ATTR: ["href", "title", "target", "rel", "src", "alt", "class"],
+  ALLOWED_ATTR: ["href", "title", "target", "rel", "src", "alt", "class", "start", "value", "reversed", "colspan", "rowspan", "scope", "align"],
   // javascript: and data: URIs are how a sanitiser gets bypassed by an href.
+  ADD_URI_SAFE_ATTR: ["start", "reversed", "colspan", "rowspan", "scope", "align"],
   ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|tel:|#|\/)/i,
   FORBID_TAGS: ["script", "style", "iframe", "object", "embed", "form", "input"],
   FORBID_ATTR: ["style", "onerror", "onload", "onclick"],
 };
 
 
-/* Markdown collapses a single newline into a space, so text typed the way
-   people actually type — one line per thought, one Enter between them —
-   renders as an unbroken wall. That is right for prose written as markdown
-   and wrong for everything else that lands in these fields: pasted notes,
-   captured transcripts, anything a person wrote in a textarea.
-   
-   Fenced code blocks are split out first and left exactly as they are, since
-   a hard break inside one would change the code. */
-function preserveLineBreaks(markdown) {
-  return markdown
-    .split(/(```[\s\S]*?```)/g)
-    .map((chunk, index) =>
-      index % 2 === 1 ? chunk : chunk.replace(/([^\n])\n(?!\n)/g, "$1  \n")
-    )
-    .join("");
+const TABLE_REGION_PROPS = { tabIndex: 0, role: "region", "aria-label": "Scrollable table" };
+
+function renderRecordHtml(value) {
+  const content = document.createElement("template");
+  content.content.appendChild(DOMPurify.sanitize(value, {
+    ...SANITIZE_CONFIG,
+    ADD_URI_SAFE_ATTR: [...SANITIZE_CONFIG.ADD_URI_SAFE_ATTR, "target"],
+    RETURN_DOM_FRAGMENT: true,
+  }));
+  content.content.querySelectorAll("table").forEach((table) => {
+    const wrapper = document.createElement("div");
+    wrapper.className = "record-table";
+    wrapper.tabIndex = TABLE_REGION_PROPS.tabIndex;
+    wrapper.setAttribute("role", TABLE_REGION_PROPS.role);
+    wrapper.setAttribute("aria-label", TABLE_REGION_PROPS["aria-label"]);
+    table.before(wrapper);
+    wrapper.appendChild(table);
+  });
+  content.content.querySelectorAll("a[target]").forEach((link) => {
+    if (link.target === "_blank") link.rel = "noopener noreferrer";
+    else link.removeAttribute("target");
+  });
+  return content.innerHTML;
 }
 
-export default function RichText({ content, className = "" }) {
+const MARKDOWN_COMPONENTS = {
+  a: ({ node, children, href, ...props }) => (
+    <a {...props} href={href} target={href?.startsWith("#") ? undefined : "_blank"} rel="noreferrer noopener">
+      {children}
+    </a>
+  ),
+};
+
+const RECORD_MARKDOWN_COMPONENTS = {
+  ...MARKDOWN_COMPONENTS,
+  table: ({ node, children, ...props }) => (
+    <div className="record-table" {...TABLE_REGION_PROPS}>
+      <table {...props}>{children}</table>
+    </div>
+  ),
+};
+
+export default function RichText({ content, className = "", record = false }) {
   const value = String(content || "");
-  const isHtml = looksLikeHtml(value);
-
-  const clean = useMemo(
-    () => (isHtml ? DOMPurify.sanitize(value, SANITIZE_CONFIG) : ""),
-    [value, isHtml]
-  );
-
-  const markdown = useMemo(
-    () => (isHtml ? "" : preserveLineBreaks(value)),
-    [value, isHtml]
-  );
+  const isHtml = useMemo(() => looksLikeHtml(value), [value]);
+  const clean = useMemo(() => {
+    if (!isHtml) return "";
+    return record ? renderRecordHtml(value) : DOMPurify.sanitize(value, SANITIZE_CONFIG);
+  }, [value, isHtml, record]);
+  const classes = ["rich-text", record && "record-prose", className].filter(Boolean).join(" ");
 
   if (!value.trim()) return null;
-
   if (isHtml) {
-    return (
-      <div
-        className={`rich-text ${className}`.trim()}
-        // Sanitised immediately above with an allow-list. The only path into
-        // this element is DOMPurify's output.
-        dangerouslySetInnerHTML={{ __html: clean }}
-      />
-    );
+    return <div className={classes} dangerouslySetInnerHTML={{ __html: clean }} />;
   }
 
   return (
-    <div className={`rich-text ${className}`.trim()}>
+    <div className={classes}>
       <ReactMarkdown
         remarkPlugins={REMARK_PLUGINS}
-        components={{
-          // Markdown links are equally untrusted; never hand a tab opener a
-          // reference back to this window.
-          a: ({ node, ...props }) => (
-            <a {...props} target="_blank" rel="noreferrer noopener" />
-          ),
-        }}
+        components={record ? RECORD_MARKDOWN_COMPONENTS : MARKDOWN_COMPONENTS}
       >
-        {markdown}
+        {value}
       </ReactMarkdown>
     </div>
   );

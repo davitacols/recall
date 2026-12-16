@@ -72,6 +72,30 @@ services:
       - "80"
     mem_limit: 768m
 
+  # Start explicitly after installing the model file on the host.
+  # Enable for the HTTP backend with CONVERSATION_INSIGHTS_LOCAL_URL=http://insights-model:8080.
+  # Only services on the private Compose network can contact the model.
+  insights-model:
+    profiles: ["local-insights"]
+    image: ghcr.io/ggml-org/llama.cpp@sha256:e3f7294ef852457f7eaebcd34bf021e26a5d3433d5f8f01183787debd3e109ca
+    restart: unless-stopped
+    command: >-
+      --model /models/model.gguf --alias conversation-insights
+      --host 0.0.0.0 --port 8080 --ctx-size 4096 --parallel 1
+      --threads 2 --threads-batch 2 --no-webui
+    volumes:
+      - type: bind
+        source: /var/lib/recall-insights/qwen2.5-1.5b-instruct-q4_k_m.gguf
+        target: /models/model.gguf
+        read_only: true
+        bind:
+          create_host_path: false
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 2000m
+    memswap_limit: 2000m
+    cpus: 1.5
+
   # One-shot: owns schema migration and static collection so the long-running
   # services never race each other running migrate on startup.
   migrate:

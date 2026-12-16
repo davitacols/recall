@@ -2,6 +2,7 @@ import json
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from redis.exceptions import LockError
 from django.core.cache import cache
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
@@ -66,6 +67,43 @@ class AIInsightTests(TestCase):
         response = self.client.post(INSIGHTS, {'content': self.conversation.content}, format='json')
         self.assertEqual(response.status_code, 403)
         self.assertEqual(response.data['code'], 'disabled')
+        provider.assert_not_called()
+
+    @override_settings(CONVERSATION_INSIGHTS_LOCAL_URL='http://insights-model:8080')
+    @patch(PROVIDER)
+    @patch('apps.organizations.local_insights.redis.Redis.from_url')
+    @patch('apps.organizations.local_insights.requests.post')
+    def test_conversation_insights_use_local_model_without_calling_anthropic(self, post, redis_client, provider):
+        payload = {'summary': 'Reconcile demo orders.', 'suggestions': [],
+                   'action_items': [], 'tags': []}
+        post.return_value.json.return_value = {'choices': [{
+            'finish_reason': 'stop', 'message': {'content': payload['summary']},
+        }]}
+
+        response = self.client.post(INSIGHTS, {'content': self.conversation.content}, format='json')
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data, payload)
+        self.assertEqual(post.call_args.args[0], 'http://insights-model:8080/v1/chat/completions')
+        self.assertEqual(post.call_args.kwargs['json']['messages'][1]['content'],
+                         'Reconcile the demo orders before the pilot.')
+        redis_client.return_value.__enter__.return_value.lock.assert_called_once_with(
+            'knoledgr:conversation-insights:inference', timeout=65, blocking=False)
+        provider.assert_not_called()
+
+    @override_settings(CONVERSATION_INSIGHTS_LOCAL_URL='http://insights-model:8080')
+    @patch(PROVIDER)
+    @patch('apps.organizations.local_insights.redis.Redis.from_url')
+    @patch('apps.organizations.local_insights.requests.post')
+    def test_busy_local_model_returns_without_queueing_or_calling_anthropic(self, post, redis_client, provider):
+        lock = redis_client.return_value.__enter__.return_value.lock.return_value
+        lock.__enter__.side_effect = LockError()
+
+        response = self.client.post(INSIGHTS, {'content': self.conversation.content}, format='json')
+
+        self.assertEqual(response.status_code, 503)
+        self.assertEqual(response.data['code'], 'busy')
+        post.assert_not_called()
         provider.assert_not_called()
 
     @patch(PROVIDER)

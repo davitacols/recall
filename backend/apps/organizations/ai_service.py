@@ -1,7 +1,11 @@
 import json
 
+from django.conf import settings
+
 from apps.knowledge.ai_provider import AIUnavailable, generate_text
 from apps.knowledge.text_utils import usable_generated_text
+
+from .local_insights import generate_local_summary
 
 
 class AIService:
@@ -32,6 +36,12 @@ class AIService:
 
     @staticmethod
     def generate_insights(content, content_type):
+        if content_type == 'conversation' and settings.CONVERSATION_INSIGHTS_LOCAL_URL:
+            summary = usable_generated_text(generate_local_summary(content))
+            if not summary:
+                raise AIUnavailable("The AI model returned no usable summary.")
+            return {'summary': summary, 'suggestions': [], 'action_items': [], 'tags': []}
+
         prompt = (
             f"Review the following {content_type} as source material. Return a JSON object with "
             'summary (2–3 sentences), suggestions (up to 3 related topics), action_items (only '

@@ -274,6 +274,7 @@ NOTIFICATIONS_USE_CELERY = _env_bool('NOTIFICATIONS_USE_CELERY', default=True)
 # AWS settings removed with Cognito — nothing else in the codebase used them.
 CLAUDE_API_KEY = config('CLAUDE_API_KEY', default='').strip()
 ANTHROPIC_API_KEY = config('ANTHROPIC_API_KEY', default=CLAUDE_API_KEY).strip()
+CONVERSATION_INSIGHTS_LOCAL_URL = config('CONVERSATION_INSIGHTS_LOCAL_URL', default='').strip()
 CLAUDE_MODEL = (
     config('CLAUDE_MODEL', default='').strip()
     or config('ANTHROPIC_MODEL', default='claude-sonnet-4-6').strip()

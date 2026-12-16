@@ -181,9 +181,9 @@ const RECORD_MARKDOWN_COMPONENTS = {
   ),
 };
 
-export default function RichText({ content, className = "", record = false }) {
+export default function RichText({ content, className = "", record = false, format }) {
   const value = String(content || "");
-  const isHtml = useMemo(() => looksLikeHtml(value), [value]);
+  const isHtml = useMemo(() => format ? format === "html" : looksLikeHtml(value), [format, value]);
   const clean = useMemo(() => {
     if (!isHtml) return "";
     return record ? renderRecordHtml(value) : DOMPurify.sanitize(value, SANITIZE_CONFIG);

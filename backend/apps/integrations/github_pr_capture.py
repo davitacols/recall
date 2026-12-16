@@ -35,6 +35,9 @@ from __future__ import annotations
 
 import html
 import logging
+from urllib.parse import urlsplit
+
+from markdown_it import MarkdownIt
 
 from apps.integrations.github_app import github_get
 
@@ -59,6 +62,10 @@ _RUBBER_STAMPS = {
 
 _MAX_COMMENTS = 60
 _MAX_CONTENT_CHARS = 20000
+_MAX_DESCRIPTION_CHARS = 8000
+
+# Parse tables and strikethrough while treating raw HTML in GitHub text as prose.
+_MARKDOWN = MarkdownIt("js-default", {"breaks": True, "html": False})
 
 
 def _is_bot(user: dict) -> bool:
@@ -136,54 +143,87 @@ def _capture_author(installation, org):
     return org_users.filter(role="admin").first() or org_users.first()
 
 
-def _paragraphs(text: str) -> str:
-    """Escape untrusted text and turn its line breaks into paragraphs."""
-    out = []
-    for line in str(text or "").strip().split("\n"):
-        line = line.strip()
-        if line:
-            out.append(f"<p>{html.escape(line)}</p>")
-    return "".join(out)
+def _render_markdown(text: str, budget: int, *, keep_sections: bool = False) -> tuple[str, bool]:
+    """Fit complete Markdown blocks and prefer complete sections in descriptions."""
+    context = {}
+    tokens = _MARKDOWN.parse(text, context)
+    parts = []
+    block_start = section_start = 0
+    used = 0
+    last_block_was_heading = False
+    for index, token in enumerate(tokens):
+        # A top-level close or standalone token ends a complete block.
+        if token.level != 0 or token.nesting > 0:
+            continue
+        is_heading = tokens[block_start].type == "heading_open"
+        if is_heading:
+            section_start = len(parts)
+        block = _MARKDOWN.renderer.render(tokens[block_start:index + 1], _MARKDOWN.options, context)
+        if used + len(block) > budget:
+            if keep_sections and section_start:
+                del parts[section_start:]
+            elif last_block_was_heading:
+                parts.pop()
+            return "".join(parts), True
+        parts.append(block)
+        used += len(block)
+        block_start = index + 1
+        last_block_was_heading = is_heading
+    return "".join(parts), False
 
 
 def _build_transcript(pr: dict, comments: list[dict]) -> str:
-    """Render the discussion as HTML.
-
-    HTML rather than markdown because conversation content is rendered with
-    dangerouslySetInnerHTML — it holds rich-text editor output everywhere else,
-    so markdown would display as literal ``**`` and ``>`` with its line breaks
-    collapsed.
-
-    That same renderer is why every value interpolated here is escaped. This
-    text is written by anyone who can comment on a connected repository, which
-    on a public repo is anyone at all. Unescaped, a comment containing markup
-    would be stored once and executed in the browser of every colleague who
-    later opened the record.
-    """
-    url = str(pr.get("html_url") or "")
-    safe_url = html.escape(url, quote=True)
+    """Render a bounded, attributed transcript for the rich-text conversation."""
+    url = str(pr.get("html_url") or "").strip()[:512]
+    safe_url = ""
+    try:
+        parsed = urlsplit(url)
+        if parsed.scheme in {"http", "https"} and parsed.hostname:
+            safe_url = html.escape(url, quote=True)
+    except ValueError:
+        pass
+    source_link = (
+        f' <a href="{safe_url}" target="_blank" rel="noreferrer noopener">View full PR on GitHub</a>'
+        if safe_url else ""
+    )
     merged_on = html.escape(str(pr.get("merged_at") or "")[:10])
-
-    parts = [
-        f'<p>Captured from <a href="{safe_url}" target="_blank" rel="noreferrer noopener">'
-        f'{html.escape(url)}</a> — merged {merged_on}.</p>'
-    ]
+    merged_label = f" · Merged {merged_on}" if merged_on else ""
+    intro = f"<p>Captured from GitHub{merged_label}.{source_link}</p>"
+    description_heading = "<h3>Pull request description</h3>"
+    review_heading = "<h3>Review discussion</h3>"
+    shortened_notice = f"<p>This capture was shortened.{source_link}</p>"
+    remaining = _MAX_CONTENT_CHARS - len(intro) - len(review_heading) - len(shortened_notice)
+    parts = [intro]
+    shortened = False
 
     body = str(pr.get("body") or "").strip()
     if body:
-        parts.append("<h3>Pull request description</h3>")
-        parts.append(_paragraphs(body[:2000]))
+        budget = min(_MAX_DESCRIPTION_CHARS, remaining - len(description_heading))
+        description, shortened = _render_markdown(body, budget, keep_sections=True)
+        if description:
+            parts.extend((description_heading, description))
+            remaining -= len(description_heading) + len(description)
 
-    parts.append("<h3>Review discussion</h3>")
+    parts.append(review_heading)
     for c in comments:
         who = html.escape(str((c["user"] or {}).get("login") or "someone"))
         where = (
             f" on <code>{html.escape(str(c['path']))}</code>" if c.get("path") else ""
         )
-        parts.append(f"<p><strong>@{who}</strong>{where}:</p>")
-        parts.append(f"<blockquote>{_paragraphs(c['body'])}</blockquote>")
+        author = f"<p><strong>@{who}</strong>{where}:</p>"
+        budget = remaining - len(author) - len("<blockquote></blockquote>")
+        comment, clipped = _render_markdown(c["body"], budget)
+        if comment:
+            entry = f"{author}<blockquote>{comment}</blockquote>"
+            parts.append(entry)
+            remaining -= len(entry)
+        if clipped:
+            shortened = True
+            break
 
-    return "".join(parts)[:_MAX_CONTENT_CHARS]
+    if shortened:
+        parts.append(shortened_notice)
+    return "".join(parts)
 
 
 def external_id_for(repo, pr_number) -> str:

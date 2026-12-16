@@ -17,6 +17,7 @@ redis==6.4.0
 python-decouple==3.8
 Pillow==11.1.0
 requests==2.31.0
+markdown-it-py==4.2.0
 reportlab==4.0.7
 google-auth==2.37.0
 sentry-sdk==2.21.0

@@ -26,6 +26,7 @@ import { Avatar } from "../components/atlas";
 import api from "../services/api";
 import MentionTagInput from "../components/MentionTagInput";
 import RichText from "../components/RichText";
+import CapturedDiscussion from "../components/CapturedDiscussion";
 import RecordTextEditor from "../components/RecordTextEditor";
 import { getAvatarUrl } from "../utils/avatarUtils";
 import AIAssistant from "../components/AIAssistant";
@@ -504,7 +505,7 @@ export default function ConversationDetail() {
           </span>
           {conversation.is_closed && <span className="cd-type-badge"><CheckCircleIcon /> Resolved</span>}
           <span style={{ fontSize: 12.5, color: "var(--app-muted)" }}>
-            <a href="#conversation-replies">{replyCount} {replyCount === 1 ? "reply" : "replies"}</a> · {reactionTotal} {reactionTotal === 1 ? "reaction" : "reactions"}
+            <a href="#conversation-replies">{replyCount} {captured && "workspace "}{replyCount === 1 ? "reply" : "replies"}</a> · {reactionTotal} {reactionTotal === 1 ? "reaction" : "reactions"}
           </span>
         </div>
 
@@ -633,7 +634,7 @@ export default function ConversationDetail() {
               <RecordTextEditor label="Conversation body" inputComponent={MentionTagInput} className="cd-edit-area" value={editContent} onChange={(e) => setEditContent(e.target.value)} rows={10} />
             ) : (
               <div className="cd-content">
-                <RichText record content={conversation.content} />
+                {captured ? <CapturedDiscussion content={conversation.content} /> : <RichText record content={conversation.content} />}
               </div>
             )}
 
@@ -658,7 +659,7 @@ export default function ConversationDetail() {
 
           {/* Replies */}
           <section className="cd-card" id="conversation-replies">
-            <h2 className="cd-replies-head"><ChatBubbleLeftIcon /> Replies ({replyCount})</h2>
+            <h2 className="cd-replies-head"><ChatBubbleLeftIcon /> {captured ? "Workspace replies" : "Replies"} ({replyCount})</h2>
 
             {replyCount === 0 ? (
               <div className="cd-replies-empty">No replies yet. Be the first to respond.</div>

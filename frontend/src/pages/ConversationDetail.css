@@ -335,3 +335,47 @@ a.cd-btn { text-decoration: none; }
   margin: 0 0 0.6rem;
   font-size: 1rem;
 }
+.cd-capture {
+  display: grid;
+  gap: 1.65rem;
+  min-width: 0;
+}
+.cd-capture section, .cd-capture-review { min-width: 0; }
+.cd-capture-merged {
+  margin: 0;
+  color: var(--app-muted);
+  font-size: .84rem;
+}
+.cd-capture-heading {
+  margin: 0 0 .8rem;
+  font-size: 1.12rem;
+  font-weight: 650;
+  color: var(--app-text);
+}
+.cd-capture section + section {
+  border-top: 1px solid var(--app-border);
+  padding-block-start: 1.35rem;
+}
+.cd-capture-reviews {
+  display: grid;
+  gap: .8rem;
+  padding: 0;
+  list-style: none;
+}
+.cd-capture-review {
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  padding: .85rem 1rem;
+}
+.cd-capture-byline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: .35rem .8rem;
+  margin-block-end: .55rem;
+  color: var(--app-text);
+  font-size: .9rem;
+  overflow-wrap: anywhere;
+}
+.cd-capture-byline code { color: var(--app-muted); font-size: .82rem; }
+.cd-capture-review .record-prose { font-size: .94rem; }

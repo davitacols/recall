@@ -14,6 +14,7 @@ from apps.conversations.models import Conversation
 from apps.integrations.github_app_models import GitHubAppInstallation, GitHubRepo
 from apps.integrations.github_pr_capture import (
     MIN_SUBSTANTIVE_COMMENTS,
+    _MAX_CONTENT_CHARS,
     _build_transcript,
     _is_bot,
     _is_substantive,
@@ -211,16 +212,62 @@ class CaptureTests(TestCase):
             _human("bob", "Second point about jitter."),
         ])
         self.assertIn("https://github.com/acme/widgets/pull/12", transcript)
+        self.assertIn(">View full PR on GitHub</a>", transcript)
         self.assertIn("<strong>@alice</strong> on <code>client.py</code>:", transcript)
         self.assertIn("<strong>@bob</strong>:", transcript)
-        self.assertIn("<blockquote><p>First point about retries.</p></blockquote>", transcript)
+        self.assertIn("<blockquote><p>First point about retries.</p>\n</blockquote>", transcript)
 
     def test_transcript_preserves_line_breaks(self):
         """Content is rendered as HTML, where raw newlines collapse to nothing."""
         transcript = _build_transcript(self.pr, [
             _human("alice", "First line.\nSecond line."),
         ])
-        self.assertIn("<p>First line.</p><p>Second line.</p>", transcript)
+        self.assertRegex(transcript, r"<p>First line\.<br\s*/?>\s*Second line\.</p>")
+
+    def test_transcript_renders_github_markdown_in_descriptions_and_reviews(self):
+        pr = dict(self.pr, body=(
+            "## Ledger totals\n\n"
+            "| View | Amount |\n"
+            "| --- | --- |\n"
+            "| Owner Desk | **₦85,000** |\n\n"
+            "Verify with `npm test`."
+        ))
+        transcript = _build_transcript(pr, [
+            _human("alice", "1. Confirm the ledger.\n2. Run the checks.\n\n```js\nconst total = 0;\n```"),
+        ])
+        self.assertIn("<h2>Ledger totals</h2>", transcript)
+        self.assertIn("<table>", transcript)
+        self.assertIn("<td><strong>₦85,000</strong></td>", transcript)
+        self.assertIn("<code>npm test</code>", transcript)
+        self.assertIn("<ol>\n<li>Confirm the ledger.</li>", transcript)
+        self.assertIn('<pre><code class="language-js">const total = 0;', transcript)
+
+    def test_long_description_keeps_the_merge_summary_and_stops_before_a_large_section(self):
+        pr = dict(self.pr, body=(
+            "## Original approach\n\n" + "The order card reads the verified payment ledger. " * 55 +
+            "\n\n## Merge summary\n\nAll 100 tests passed.\n\n"
+            "## Long appendix\n\n" + "Detail. " * 1200
+        ))
+        transcript = _build_transcript(pr, [
+            _human("alice", "I verified the numbers shown in the Owner Desk."),
+        ])
+        self.assertIn("<h2>Merge summary</h2>", transcript)
+        self.assertIn("All 100 tests passed.", transcript)
+        self.assertNotIn("Long appendix", transcript)
+        self.assertIn("I verified the numbers", transcript)
+        self.assertIn("This capture was shortened.", transcript)
+
+    def test_transcript_limit_keeps_complete_review_blocks(self):
+        transcript = _build_transcript(self.pr, [
+            _human("alice", "The first review note stays readable."),
+            _human("bob", "This complete paragraph fits.\n\n```text\n" + "Detail. " * 3000 + "\n```"),
+            _human("charlie", "A later review appears on GitHub."),
+        ])
+        self.assertLessEqual(len(transcript), _MAX_CONTENT_CHARS)
+        self.assertIn("This complete paragraph fits.</p>\n</blockquote>", transcript)
+        self.assertNotIn("<pre>", transcript)
+        self.assertNotIn("@charlie", transcript)
+        self.assertTrue(transcript.endswith("View full PR on GitHub</a></p>"))
 
     # -- injection ----------------------------------------------------------
 
@@ -261,3 +308,7 @@ class CaptureTests(TestCase):
         ])
         self.assertNotIn("<script>alert(1)</script>", transcript)
         self.assertIn("&quot;", transcript)
+
+    def test_pr_url_requires_http_or_https(self):
+        transcript = _build_transcript(dict(self.pr, html_url="file:///example.txt"), [])
+        self.assertNotIn("<a ", transcript)

@@ -1,20 +1,16 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { SparklesIcon } from "@heroicons/react/24/outline";
 import api from "../services/api";
 import { Button } from "./atlas";
+import { getThreadHighlights } from "../utils/threadHighlights";
 import "./RecordSidebar.css";
-
-const INSIGHT_MESSAGES = {
-  billing: "AI insights are paused because the provider’s credits are exhausted.",
-  disabled: "AI processing is disabled for this workspace.",
-  unconfigured: "AI is not configured for this deployment.",
-  authorization: "The AI provider could not authorize this request.",
-};
 
 export default function AIAssistant({ content, contentType = "conversation", onApply }) {
   const [loading, setLoading] = useState(false);
   const [insights, setInsights] = useState(null);
   const [failure, setFailure] = useState(null);
+
+  const local = useMemo(() => getThreadHighlights(content), [content]);
 
   if (!String(content || "").trim()) return null;
 
@@ -36,12 +32,7 @@ export default function AIAssistant({ content, contentType = "conversation", onA
       });
     } catch (error) {
       const data = error.response?.data;
-      const message = INSIGHT_MESSAGES[data?.code]
-        || (error.response?.status === 400 ? "Add more content to generate insights." : "AI insights are temporarily unavailable.");
-      setFailure({
-        message,
-        excerpt: typeof data?.excerpt === "string" ? data.excerpt : "",
-      });
+      setFailure(data?.code === "disabled" ? "AI is turned off for this workspace." : "AI-generated insights are temporarily unavailable.");
     } finally {
       setLoading(false);
     }
@@ -52,17 +43,13 @@ export default function AIAssistant({ content, contentType = "conversation", onA
   return (
     <section className="record-section" aria-labelledby="conversation-insights-title">
       <h2 className="record-heading" id="conversation-insights-title">
-        <SparklesIcon aria-hidden="true" />AI insights
+        <SparklesIcon aria-hidden="true" />{insights ? "AI insights" : "Thread highlights"}
       </h2>
-      {!insights && !failure && <p className="record-note">Summarize the thread and surface next steps.</p>}
-      {failure && (
-        <div role="status">
-          <p className="record-message">{failure.message}</p>
-          {failure.excerpt && !insights && (
-            <div className="record-insights">
-              <Result title="Source excerpt"><p>{failure.excerpt}</p></Result>
-            </div>
-          )}
+      {!insights && (
+        <div className="record-insights">
+          <InsightList title="Key points" items={local.highlights} />
+          <InsightList title="Decisions mentioned" items={local.decisions} />
+          <InsightList title="Follow-ups mentioned" items={local.followUps} />
         </div>
       )}
       {insights && (
@@ -86,12 +73,13 @@ export default function AIAssistant({ content, contentType = "conversation", onA
           )}
         </div>
       )}
+      {failure && <p className="record-note" role="status">{failure}</p>}
       <div className="record-actions">
-        <Button size="sm" isLoading={loading} aria-busy={loading} onClick={generate}>
-          {loading ? "Generating…" : failure ? "Retry" : insights ? "Regenerate" : "Generate insights"}
+        <Button size="sm" appearance={insights ? "default" : "subtle"} isLoading={loading} aria-busy={loading} onClick={generate}>
+          {loading ? "Generating…" : failure ? "Retry AI" : insights ? "Regenerate" : "Generate AI insights"}
         </Button>
-        {(insights || failure) && (
-          <Button size="sm" appearance="subtle" onClick={() => { setInsights(null); setFailure(null); }}>Hide results</Button>
+        {insights && (
+          <Button size="sm" appearance="subtle" onClick={() => { setInsights(null); setFailure(null); }}>Show thread highlights</Button>
         )}
       </div>
     </section>

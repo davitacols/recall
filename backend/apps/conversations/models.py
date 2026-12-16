@@ -72,6 +72,8 @@ class Conversation(models.Model):
     is_closed = models.BooleanField(default=False, db_index=True)
     closed_at = models.DateTimeField(null=True, blank=True)
     closure_summary = models.TextField(blank=True)
+    decision_draft_checked_at = models.DateTimeField(null=True, blank=True)
+    decision_draft_next_attempt_at = models.DateTimeField(null=True, blank=True)
     next_steps = models.TextField(blank=True)
     owner = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='owned_conversations')
     is_crisis = models.BooleanField(default=False, db_index=True)

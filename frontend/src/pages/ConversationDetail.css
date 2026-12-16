@@ -331,3 +331,7 @@
 /* The convert action becomes a link once the decision exists, so it needs to
    sit on the same baseline as the buttons beside it. */
 a.cd-btn { text-decoration: none; }
+.cd-resolution h2 {
+  margin: 0 0 0.6rem;
+  font-size: 1rem;
+}

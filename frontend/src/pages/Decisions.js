@@ -131,7 +131,10 @@ export default function Decisions() {
               Intelligence
             </Button>
             <Button appearance="subtle" iconBefore={<SparklesIcon style={{ width: 14, height: 14 }} />} onClick={() => navigate("/decision-proposals")}>
-              Proposals
+              Proposed decisions
+            </Button>
+            <Button appearance="subtle" onClick={() => navigate("/proposals")}>
+              Review drafts
             </Button>
             <Button
               appearance="primary"

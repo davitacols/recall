@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { useTheme } from "../utils/ThemeAndAccessibility";
 import { getProjectPalette, getProjectUi } from "../utils/projectUi";
 import { Button, PageHeader } from "../components/atlas";
@@ -9,22 +10,50 @@ function Proposals() {
   const [proposals, setProposals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showCreateModal, setShowCreateModal] = useState(false);
+  const [draftSettings, setDraftSettings] = useState(null);
+  const [settingsError, setSettingsError] = useState("");
+  const [proposalsError, setProposalsError] = useState("");
+  const [savingSettings, setSavingSettings] = useState(false);
+  const { hash } = useLocation();
 
   const palette = useMemo(() => getProjectPalette(darkMode), [darkMode]);
   const ui = useMemo(() => getProjectUi(palette), [palette]);
 
   useEffect(() => {
     fetchProposals();
+    api.get("/api/decisions/decision-drafts/settings/")
+      .then(({ data }) => setDraftSettings(data))
+      .catch(() => setSettingsError("Could not load automatic drafting settings."));
   }, []);
 
+  useEffect(() => {
+    if (loading || !/^#draft-\d+$/.test(hash)) return;
+    const frame = requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: "nearest" }));
+    return () => cancelAnimationFrame(frame);
+  }, [hash, loading, proposals]);
+
   const fetchProposals = async () => {
+    setProposalsError("");
     try {
       const response = await api.get("/api/decisions/proposals/");
       setProposals(response.data || []);
     } catch (error) {
-      console.error("Failed to fetch proposals:", error);
+      setProposalsError("Could not load proposals. Try refreshing the page.");
     } finally {
       setLoading(false);
+    }
+  };
+
+  const toggleDrafting = async () => {
+    setSavingSettings(true);
+    setSettingsError("");
+    try {
+      const { data } = await api.patch("/api/decisions/decision-drafts/settings/", { enabled: !draftSettings.enabled });
+      setDraftSettings(data);
+    } catch (error) {
+      setSettingsError(error.response?.data?.error || "Could not update automatic drafting settings.");
+    } finally {
+      setSavingSettings(false);
     }
   };
 
@@ -36,7 +65,8 @@ function Proposals() {
     );
   }
 
-  const openProposals = proposals.filter((p) => p.status === "open");
+  const openProposals = proposals.filter((p) => p.status === "open" && !p.drafted_automatically);
+  const openDrafts = proposals.filter((p) => p.status === "open" && p.drafted_automatically);
   const acceptedProposals = proposals.filter((p) => p.status === "accepted");
   const rejectedProposals = proposals.filter((p) => p.status === "rejected");
 
@@ -48,6 +78,26 @@ function Proposals() {
         style={{ padding: "24px 0" }}
         actions={<Button appearance="primary" onClick={() => setShowCreateModal(true)}>Create proposal</Button>}
       />
+
+      {proposalsError && <p role="alert">{proposalsError}</p>}
+      <Section title="Decision drafts" palette={palette}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 12 }}>
+          <p style={{ margin: 0, color: palette.muted }}>
+            {draftSettings && <strong>Automatic drafting {draftSettings.active ? "on" : draftSettings.enabled ? "paused (workspace AI is off)" : "off"}. </strong>}
+            Knoledgr uses workspace AI to draft decisions from newly resolved conversations for review.
+          </p>
+          {draftSettings?.can_manage && (
+            <Button onClick={toggleDrafting} disabled={savingSettings}>
+              {savingSettings ? "Saving…" : draftSettings.enabled ? "Turn off drafting" : "Enable drafting"}
+            </Button>
+          )}
+        </div>
+        {settingsError && <p role="alert">{settingsError}</p>}
+        {openDrafts.map((draft) => (
+          <AutomaticDraftCard key={draft.id} draft={draft} onRefresh={fetchProposals} ui={ui} palette={palette} />
+        ))}
+        {!openDrafts.length && !proposalsError && <EmptyState text="No decision drafts awaiting review." palette={palette} />}
+      </Section>
 
       <Section title="Open for Discussion" palette={palette}>
         {openProposals.length ? (
@@ -75,7 +125,7 @@ function Proposals() {
         <Section title="Rejected" palette={palette}>
           <div style={{ display: "grid", gap: 8 }}>
             {rejectedProposals.map((proposal) => (
-              <StatusCard key={proposal.id} proposal={proposal} text={`Rejected on ${new Date(proposal.accepted_at).toLocaleDateString()}`} palette={palette} accent={palette.muted} />
+              <StatusCard key={proposal.id} proposal={proposal} text={`${proposal.drafted_automatically ? "Dismissed" : "Rejected"} on ${new Date(proposal.accepted_at).toLocaleDateString()}`} palette={palette} accent={palette.muted} />
             ))}
           </div>
         </Section>
@@ -83,6 +133,70 @@ function Proposals() {
 
       {showCreateModal ? <CreateProposalModal onClose={() => setShowCreateModal(false)} onSuccess={fetchProposals} palette={palette} ui={ui} /> : null}
     </div>
+  );
+}
+
+function AutomaticDraftCard({ draft, onRefresh, palette, ui }) {
+  const navigate = useNavigate();
+  const [title, setTitle] = useState(draft.title);
+  const [description, setDescription] = useState(draft.description);
+  const [rationale, setRationale] = useState(draft.rationale);
+  const [busy, setBusy] = useState(false);
+  const [errorMessage, setErrorMessage] = useState("");
+
+  const review = async (action) => {
+    if (busy) return;
+    setBusy(true);
+    setErrorMessage("");
+    try {
+      const { data } = await api.post(
+        `/api/decisions/proposals/${draft.id}/${action}/`,
+        action === "accept" ? { title, description, rationale } : {},
+      );
+      if (action === "accept") navigate(`/decisions/${data.id}`);
+      else await onRefresh();
+    } catch (error) {
+      const data = error.response?.data;
+      setErrorMessage(data?.error || data?.title?.[0] || data?.description?.[0] || data?.rationale?.[0] || "Could not save your review. Try again.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <article id={`draft-${draft.id}`} style={{ background: palette.card, border: `1px solid ${palette.border}`, borderRadius: 12, padding: 16, display: "grid", gap: 12 }}>
+      <header>
+        <h3 style={{ margin: 0, fontSize: 17, overflowWrap: "anywhere" }}>{draft.title}</h3>
+        <p style={{ margin: "4px 0 0", color: palette.muted }}>
+          Reviewer {draft.proposed_by}
+          {draft.source_conversation_id && <><span aria-hidden="true"> · </span><Link to={`/conversations/${draft.source_conversation_id}`}>Source conversation</Link></>}
+        </p>
+      </header>
+      {draft.can_review && draft.source_conversation_id ? (
+        <form onSubmit={(event) => { event.preventDefault(); review("accept"); }} style={{ display: "grid", gap: 10 }}>
+          <Field label="Decision title" value={title} onChange={setTitle} ui={ui} maxLength={255} required />
+          <Field label="Decision" value={description} onChange={setDescription} ui={ui} maxLength={4000} multiline required />
+          <Field label="Reasoning" value={rationale} onChange={setRationale} ui={ui} maxLength={4000} multiline placeholder="Add reasoning from the discussion if available." />
+          {errorMessage && <p role="alert">{errorMessage}</p>}
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+            <Button type="submit" appearance="primary" disabled={busy || !title.trim() || !description.trim()}>Approve decision</Button>
+            <Button type="button" disabled={busy} onClick={() => review("reject")}>Dismiss draft</Button>
+          </div>
+        </form>
+      ) : (
+        <>
+          <KeyValue title="Decision" value={draft.description} palette={palette} />
+          {draft.rationale && <KeyValue title="Reasoning" value={draft.rationale} palette={palette} />}
+          {!draft.source_conversation_id && <p>The source conversation is unavailable.</p>}
+          {draft.can_review && !draft.source_conversation_id && (
+            <div>
+              <Button disabled={busy} onClick={() => review("reject")}>Dismiss draft</Button>
+              {errorMessage && <p role="alert">{errorMessage}</p>}
+            </div>
+          )}
+        </>
+      )}
+    </article>
   );
 }
 
@@ -240,14 +354,15 @@ function CreateProposalModal({ onClose, onSuccess, palette, ui }) {
   );
 }
 
-function Field({ label, value, onChange, ui, required = false, multiline = false, placeholder = "" }) {
+function Field({ label, value, onChange, ui, required = false, multiline = false, placeholder = "", maxLength }) {
+  const id = useId();
   return (
     <div style={{ display: "grid", gap: 6 }}>
-      <label style={{ fontSize: 12, fontWeight: 700 }}>{label}</label>
+      <label htmlFor={id} style={{ fontSize: 12, fontWeight: 700 }}>{label}</label>
       {multiline ? (
-        <textarea value={value} onChange={(event) => onChange(event.target.value)} rows={3} style={{ ...ui.input, resize: "vertical" }} required={required} placeholder={placeholder} />
+        <textarea id={id} value={value} onChange={(event) => onChange(event.target.value)} rows={3} style={{ ...ui.input, resize: "vertical" }} required={required} placeholder={placeholder} maxLength={maxLength} />
       ) : (
-        <input type="text" value={value} onChange={(event) => onChange(event.target.value)} style={ui.input} required={required} placeholder={placeholder} />
+        <input id={id} type="text" value={value} onChange={(event) => onChange(event.target.value)} style={ui.input} required={required} placeholder={placeholder} maxLength={maxLength} />
       )}
     </div>
   );
@@ -281,9 +396,10 @@ function EmptyState({ text, palette }) {
 
 function StatusCard({ proposal, text, palette, accent }) {
   return (
-    <article style={{ border: `1px solid ${accent || palette.border}`, borderRadius: 12, padding: 12, background: palette.card }}>
+    <article id={proposal.drafted_automatically ? `draft-${proposal.id}` : undefined} style={{ border: `1px solid ${accent || palette.border}`, borderRadius: 12, padding: 12, background: palette.card }}>
       <p style={{ margin: "0 0 3px", fontSize: 14, fontWeight: 700, color: palette.text }}>{proposal.title}</p>
       <p style={{ margin: 0, fontSize: 12, color: palette.muted }}>{text}</p>
+      {proposal.drafted_automatically && proposal.decision_id && <Link to={`/decisions/${proposal.decision_id}`}>View decision</Link>}
     </article>
   );
 }

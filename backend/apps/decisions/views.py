@@ -3,6 +3,7 @@ import logging
 from rest_framework import status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
+from django.db import transaction
 from django.db.models import Count, Q
 
 from apps.knowledge.text_utils import to_plain_text
@@ -1576,18 +1577,24 @@ def convert_to_decision(request, conversation_id):
                 conversation.id, exc,
             )
 
-        # Create decision from conversation
-        decision = Decision.objects.create(
-            organization=request.user.organization,
-            conversation=conversation,
-            title=conversation.title,
-            description=conversation.content,
-            rationale=ai_rationale,
-            impact_level=request.data.get('impact_level', 'medium'),
-            decision_maker=request.user,
-            status='proposed'
-        )
-        
+        with transaction.atomic():
+            conversation = Conversation.objects.select_for_update().get(
+                id=conversation.id, organization=request.user.organization,
+            )
+            if Decision.objects.filter(conversation=conversation).exists():
+                return Response({'error': 'Decision already exists for this conversation'}, status=400)
+            # Create decision from conversation
+            decision = Decision.objects.create(
+                organization=request.user.organization,
+                conversation=conversation,
+                title=conversation.title,
+                description=conversation.content,
+                rationale=ai_rationale,
+                impact_level=request.data.get('impact_level', 'medium'),
+                decision_maker=request.user,
+                status='proposed'
+            )
+
         log_activity(
             organization=request.user.organization,
             actor=request.user,
@@ -1659,16 +1666,24 @@ def mark_reminded(request, decision_id):
 @api_view(['GET', 'POST'])
 def proposals(request):
     """List or create proposals"""
+    from .decision_draft_views import can_review_draft
     from .models import Proposal
     
     if request.method == 'GET':
-        proposals = Proposal.objects.filter(organization=request.user.organization)
+        proposals = Proposal.objects.filter(organization=request.user.organization).select_related('proposed_by')
         data = [{
             'id': p.id,
             'title': p.title,
-            'description': p.description[:200],
+            'description': p.description if p.drafted_automatically else p.description[:200],
+            'rationale': p.rationale,
+            'alternatives_considered': p.alternatives_considered,
+            'risks': p.risks,
+            'drafted_automatically': p.drafted_automatically,
+            'source_conversation_id': p.source_conversation_id,
+            'decision_id': p.decision_id,
+            'can_review': not p.drafted_automatically or can_review_draft(request.user, p),
             'status': p.status,
-            'proposed_by': p.proposed_by.get_full_name(),
+            'proposed_by': p.proposed_by.get_full_name() or p.proposed_by.username,
             'created_at': p.created_at,
             'accepted_at': p.accepted_at
         } for p in proposals]
@@ -1698,6 +1713,10 @@ def accept_proposal(request, proposal_id):
             organization=request.user.organization
         )
         
+        if proposal.drafted_automatically:
+            from .decision_draft_views import accept_automatic_draft
+            return accept_automatic_draft(request, proposal)
+
         if proposal.status != 'open':
             return Response({'error': 'Proposal is not open'}, status=400)
         
@@ -1751,6 +1770,10 @@ def reject_proposal(request, proposal_id):
             id=proposal_id,
             organization=request.user.organization
         )
+        if proposal.drafted_automatically:
+            from .decision_draft_views import reject_automatic_draft
+            return reject_automatic_draft(request, proposal)
+
         proposal.status = 'rejected'
         proposal.accepted_by = request.user
         proposal.accepted_at = timezone.now()

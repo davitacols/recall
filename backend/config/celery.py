@@ -9,6 +9,10 @@ app.config_from_object('django.conf:settings', namespace='CELERY')
 app.autodiscover_tasks()
 
 app.conf.beat_schedule = {
+    'generate-decision-drafts': {
+        'task': 'apps.decisions.tasks.generate_decision_drafts',
+        'schedule': crontab(minute='*/5'),
+    },
     'check-decision-reminders': {
         'task': 'apps.decisions.tasks.check_decision_reminders',
         'schedule': crontab(hour=9, minute=0),  # Daily at 9 AM

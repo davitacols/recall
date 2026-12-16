@@ -9,6 +9,12 @@ logger = logging.getLogger(__name__)
 
 
 @shared_task
+def generate_decision_drafts():
+    from .decision_drafts import sweep_decision_drafts
+
+    return sweep_decision_drafts()
+
+@shared_task
 def check_decision_reminders():
     """Check and mark decisions that need reminders"""
     decisions = Decision.objects.filter(

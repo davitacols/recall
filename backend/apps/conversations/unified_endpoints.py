@@ -484,27 +484,11 @@ def tags_list(request):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def close_conversation(request, conversation_id):
-    """Close conversation with summary"""
-    try:
-        conversation = Conversation.objects.get(
-            id=conversation_id,
-            organization=request.user.organization
-        )
-    except Conversation.DoesNotExist:
-        return Response(
-            {'error': 'Conversation not found'},
-            status=status.HTTP_404_NOT_FOUND
-        )
-    
-    conversation.is_closed = True
-    conversation.closed_at = timezone.now()
-    conversation.closure_summary = request.data.get('summary', '')
-    conversation.next_steps = request.data.get('next_steps', '')
-    conversation.owner_id = request.data.get('owner_id')
-    conversation.save()
-    
-    serializer = ConversationDetailSerializer(conversation)
-    return Response(serializer.data)
+    """Record the resolution and make it available to decision drafting."""
+    from .resolution import resolve_conversation
+
+    conversation = resolve_conversation(request.user, conversation_id, request.data)
+    return Response(ConversationDetailSerializer(conversation).data)
 
 
 @api_view(['GET'])

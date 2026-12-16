@@ -84,6 +84,8 @@ class ConversationDetailSerializer(serializers.ModelSerializer):
     replies = ConversationReplySerializer(many=True, read_only=True)
     action_items = ActionItemSerializer(many=True, read_only=True)
     decision_id = serializers.SerializerMethodField()
+    decision_draft = serializers.SerializerMethodField()
+    decision_drafting_enabled = serializers.SerializerMethodField()
 
     def get_decision_id(self, obj):
         """The decision this conversation already became, if it did.
@@ -100,6 +102,16 @@ class ConversationDetailSerializer(serializers.ModelSerializer):
         found = Decision.objects.filter(conversation=obj).only('id').first()
         return found.id if found else None
 
+    def get_decision_draft(self, obj):
+        if not obj.is_closed:
+            return None
+        draft = getattr(obj, 'decision_draft', None)
+        return {'id': draft.id, 'status': draft.status} if draft and draft.organization_id == obj.organization_id else None
+
+    def get_decision_drafting_enabled(self, obj):
+        org = obj.organization
+        return bool(org.ai_processing_enabled and org.decision_drafts_enabled_at)
+
     class Meta:
         model = Conversation
         fields = [
@@ -110,8 +122,8 @@ class ConversationDetailSerializer(serializers.ModelSerializer):
             # custodian rather than an author - without the source the page
             # implies that custodian wrote it.
             'source', 'source_url', 'external_id', 'decision_id',
-            'reply_count', 'view_count', 'is_pinned', 'is_closed',
-            'closed_at', 'closure_summary', 'next_steps',
+            'reply_count', 'view_count', 'is_pinned', 'is_closed', 'is_archived', 'is_draft',
+            'closed_at', 'closure_summary', 'next_steps', 'decision_draft', 'decision_drafting_enabled',
             'ai_summary', 'ai_action_items', 'ai_keywords',
             'why_this_matters', 'context_reason', 'key_takeaway',
             'emotional_context', 'status_label', 'memory_health_score',

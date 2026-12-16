@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Dialog } from "@headlessui/react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowDownTrayIcon,
@@ -34,6 +35,7 @@ import QuickLink from "../components/QuickLink";
 import { buildAskRecallPath } from "../utils/askRecall";
 import { useAgentContextHint } from "../components/AgentDock";
 import "./ConversationDetail.css";
+import "../components/RecordSidebar.css";
 import "../styles/recordPages.css";
 
 const REACTIONS = [
@@ -137,6 +139,10 @@ export default function ConversationDetail() {
   const { addToast } = useToast();
 
   const [conversation, setConversation] = useState(null);
+  const [resolutionOpen, setResolutionOpen] = useState(false);
+  const [resolutionSummary, setResolutionSummary] = useState("");
+  const [resolving, setResolving] = useState(false);
+  const [resolutionError, setResolutionError] = useState("");
   const [contextRefresh, setContextRefresh] = useState(0);
   const [replies, setReplies] = useState([]);
 
@@ -387,6 +393,24 @@ export default function ConversationDetail() {
     }
   };
 
+  const handleResolve = async (event) => {
+    event.preventDefault();
+    if (!resolutionSummary.trim() || resolving) return;
+    setResolving(true);
+    setResolutionError("");
+    try {
+      const { data } = await api.post(`/api/recall/conversations/${id}/close/`, { summary: resolutionSummary.trim() });
+      setConversation((current) => ({ ...current, ...data }));
+      setResolutionOpen(false);
+      setResolutionSummary("");
+      addToast("Conversation resolved", "success");
+    } catch (error) {
+      setResolutionError(error.response?.data?.summary?.[0] || "Could not save the resolution. Try again.");
+    } finally {
+      setResolving(false);
+    }
+  };
+
   const handleApplyAI = ({ kind, summary, actionItems }) => {
     const base = conversation?.content || "";
     const block =
@@ -436,6 +460,7 @@ export default function ConversationDetail() {
   const captured = conversation.source === "github_pr";
   const prNumber = String(conversation.source_url || "").match(/\/pull\/(\d+)/)?.[1];
   const decisionId = conversation.decision_id || null;
+  const openDraft = !decisionId && conversation.decision_draft?.status === "open";
 
   const askQuestion = `For the conversation titled "${conversation.title || "Untitled conversation"}", what needs a response, decision, or follow-up next?`;
 
@@ -462,6 +487,7 @@ export default function ConversationDetail() {
           <span className="cd-type-badge">
             <TypeIcon /> {type}
           </span>
+          {conversation.is_closed && <span className="cd-type-badge"><CheckCircleIcon /> Resolved</span>}
           <span style={{ fontSize: 12.5, color: "var(--app-muted)" }}>
             <a href="#conversation-replies">{replyCount} {replyCount === 1 ? "reply" : "replies"}</a> · {reactionTotal} {reactionTotal === 1 ? "reaction" : "reactions"}
           </span>
@@ -495,10 +521,19 @@ export default function ConversationDetail() {
             <Link to={`/decisions/${decisionId}`} className="cd-btn cd-btn-primary">
               <CheckCircleIcon /> Recorded as DEC-{decisionId}
             </Link>
+          ) : openDraft ? (
+            <Link to={`/proposals#draft-${conversation.decision_draft.id}`} className="cd-btn cd-btn-primary">
+              <CheckCircleIcon /> Review decision draft
+            </Link>
           ) : (
             <button type="button" className="cd-btn cd-btn-primary" onClick={handleConvertToDecision} disabled={converting}>
               {converting ? <ArrowPathIcon style={{ animation: "cd-spin 1s linear infinite" }} /> : <CheckCircleIcon />}
               {converting ? "Converting…" : "Convert to decision"}
+            </button>
+          )}
+          {!conversation.is_closed && !conversation.is_archived && !conversation.is_draft && !isEditingPost && (
+            <button type="button" className="cd-btn" onClick={() => { setResolutionError(""); setResolutionOpen(true); }}>
+              Resolve conversation
             </button>
           )}
           <button type="button" className="cd-btn" onClick={() => navigate(buildAskRecallPath(askQuestion))}>
@@ -535,8 +570,48 @@ export default function ConversationDetail() {
         </div>
       </header>
 
+      <Dialog open={resolutionOpen} onClose={() => { if (!resolving) setResolutionOpen(false); }} className="record-dialog">
+        <div className="record-dialog-backdrop" aria-hidden="true" />
+        <div className="record-dialog-position">
+          <Dialog.Panel className="record-dialog-panel">
+            <div className="record-dialog-header">
+              <div>
+                <Dialog.Title>Resolve conversation</Dialog.Title>
+                <Dialog.Description>
+                  {conversation.decision_drafting_enabled && !decisionId
+                    ? "Knoledgr will look for an agreed decision in the resolution and draft it for review."
+                    : "Record the outcome of this discussion."}
+                </Dialog.Description>
+              </div>
+            </div>
+            <form onSubmit={handleResolve}>
+              <div className="record-dialog-fields">
+                <label>
+                  Resolution
+                  <textarea className="atlas-input" rows={5} required maxLength={5000} disabled={resolving}
+                    value={resolutionSummary} onChange={(event) => setResolutionSummary(event.target.value)} />
+                </label>
+                {resolutionError && <p role="alert">{resolutionError}</p>}
+              </div>
+              <div className="record-dialog-footer">
+                <button type="button" className="cd-btn" disabled={resolving} onClick={() => setResolutionOpen(false)}>Cancel</button>
+                <button type="submit" className="cd-btn cd-btn-primary" disabled={resolving || !resolutionSummary.trim()}>
+                  {resolving ? "Saving…" : "Save resolution"}
+                </button>
+              </div>
+            </form>
+          </Dialog.Panel>
+        </div>
+      </Dialog>
+
       <div className="cd-layout">
         <div className="cd-main">
+          {conversation.is_closed && conversation.closure_summary && (
+            <section className="cd-card cd-resolution" aria-labelledby="conversation-resolution-heading">
+              <h2 id="conversation-resolution-heading">Resolution</h2>
+              <RichText record content={conversation.closure_summary} />
+            </section>
+          )}
           {/* Original post */}
           <section className="cd-card memory-reader">
             {isEditingPost ? (

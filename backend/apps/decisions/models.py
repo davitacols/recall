@@ -291,6 +291,10 @@ class Proposal(models.Model):
     accepted_by = models.ForeignKey(User, on_delete=models.SET_NULL, null=True, blank=True, related_name='proposals_accepted')
     accepted_at = models.DateTimeField(null=True, blank=True)
     decision = models.OneToOneField(Decision, on_delete=models.SET_NULL, null=True, blank=True, related_name='proposal')
+    source_conversation = models.OneToOneField(
+        Conversation, on_delete=models.SET_NULL, null=True, blank=True, related_name='decision_draft',
+    )
+    drafted_automatically = models.BooleanField(default=False)
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
     

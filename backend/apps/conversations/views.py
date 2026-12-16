@@ -763,42 +763,30 @@ def conversation_timeline(request, conversation_id):
 
 @api_view(['POST'])
 def close_conversation(request, conversation_id):
-    """Close conversation with summary and next steps"""
-    try:
-        conversation = Conversation.objects.get(
-            id=conversation_id,
-            organization=request.user.organization
-        )
-        
-        from django.utils import timezone
-        conversation.is_closed = True
-        conversation.closed_at = timezone.now()
-        conversation.closure_summary = request.data.get('summary', '')
-        conversation.next_steps = request.data.get('next_steps', '')
-        conversation.owner_id = request.data.get('owner_id')
-        conversation.save()
-        
-        # Award badge
-        from .models import Badge
-        Badge.objects.create(
-            user=request.user,
-            badge_type='decision_owner',
-            conversation=conversation
-        )
-        
-        # Notify user of badge
-        from apps.notifications.utils import create_notification
-        create_notification(
-            user=request.user,
-            notification_type='badge',
-            title='Badge Earned: Decision Owner',
-            message='You closed a conversation with clear next steps',
-            link='/settings'
-        )
-        
-        return Response({'message': 'Conversation closed'})
-    except Conversation.DoesNotExist:
-        return Response({'error': 'Conversation not found'}, status=status.HTTP_404_NOT_FOUND)
+    """Close conversation with summary and next steps."""
+    from .resolution import resolve_conversation
+
+    conversation = resolve_conversation(request.user, conversation_id, request.data)
+    # Award badge
+    from .models import Badge
+    Badge.objects.create(
+        user=request.user,
+        badge_type='decision_owner',
+        conversation=conversation
+    )
+
+    # Notify user of badge
+    from apps.notifications.utils import create_notification
+    create_notification(
+        user=request.user,
+        notification_type='badge',
+        title='Badge Earned: Decision Owner',
+        message='You closed a conversation with clear next steps',
+        link='/settings'
+    )
+
+    return Response({'message': 'Conversation closed'})
+
 
 @api_view(['POST'])
 def mark_crisis(request, conversation_id):

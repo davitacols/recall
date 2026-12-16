@@ -20,6 +20,7 @@ class Organization(models.Model):
     # Subscription/limits for enterprise features
     max_users = models.PositiveIntegerField(default=50)
     ai_processing_enabled = models.BooleanField(default=True)
+    decision_drafts_enabled_at = models.DateTimeField(null=True, blank=True)
     
     class Meta:
         db_table = 'organizations'

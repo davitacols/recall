@@ -1,6 +1,6 @@
 from django.urls import path
 from . import views
-from . import linking_views
+from . import decision_draft_views, linking_views
 from . import intelligence_views
 from apps.integrations import github_app_pr_views
 
@@ -31,6 +31,7 @@ urlpatterns = [
     path('reminders/', views.decisions_needing_reminders, name='decisions_reminders'),
     path('convert/<int:conversation_id>/', views.convert_to_decision, name='convert_to_decision'),
     path('proposals/', views.proposals, name='proposals'),
+    path('decision-drafts/settings/', decision_draft_views.decision_draft_settings, name='decision_draft_settings'),
     path('proposals/<int:proposal_id>/accept/', views.accept_proposal, name='accept_proposal'),
     path('proposals/<int:proposal_id>/reject/', views.reject_proposal, name='reject_proposal'),
 

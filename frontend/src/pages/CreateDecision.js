@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
-  ArrowLeftIcon,
   BoltIcon,
   CheckCircleIcon,
   ChevronRightIcon,
@@ -12,15 +11,13 @@ import {
 import api from "../services/api";
 import { useToast } from "../components/Toast";
 import {
-  Breadcrumb,
   Button,
   Field,
-  IconButton,
   Lozenge,
-  PageHeader,
   SectionMessage,
 } from "../components/atlas";
 import { useAgentContextHint, useAgentDock } from "../components/AgentDock";
+import RecordPageHeader from "../components/RecordPageHeader";
 import "./CreateDecision.css";
 
 const IMPACT_LEVELS = [
@@ -160,28 +157,14 @@ export default function CreateDecision() {
   );
 
   return (
-    <div className="cd">
-      <div style={{ padding: "24px 32px 0" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <IconButton
-            icon={<ArrowLeftIcon style={{ width: 16, height: 16 }} />}
-            label="Back"
-            onClick={() => navigate(-1)}
-          />
-          <Breadcrumb
-            items={[
-              { label: "Knoledgr", to: "/" },
-              deliveryPath ? { label: "Delivery", to: deliveryPath } : { label: "Decisions", to: "/decisions" },
-              { label: "New decision" },
-            ]}
-          />
-        </div>
-      </div>
-
-      <div style={{ padding: "0 var(--page-x)" }}>
-        <PageHeader
+    <div className="cd memory-page memory-page--decisions">
+      <div>
+        <RecordPageHeader
+          breadcrumb={[
+            deliveryPath ? { label: "Delivery", to: deliveryPath } : { label: "Decisions", to: "/decisions" },
+            { label: "New" },
+          ]}
           title="New decision"
-          subtitle="As you write, we'll surface similar past decisions and their outcomes. Acknowledge the lessons that should inform this one — they'll be recorded on the decision."
           actions={
             <Button
               appearance="subtle"
@@ -192,18 +175,18 @@ export default function CreateDecision() {
               Ask Agent
             </Button>
           }
-          style={{ padding: "0", marginTop: 12, background: "transparent" }}
         />
       </div>
 
-      <div className="cd-grid" style={{ padding: "16px 32px 32px" }}>
+      <div className="cd-grid">
         <section className="cd-main">
           {error ? <SectionMessage tone="error" style={{ marginBottom: 12 }}>{error}</SectionMessage> : null}
 
           <form onSubmit={handleSubmit} className="cd-form">
-            <Field label="Title" isRequired helpText="Be specific. Past similar decisions surface from this.">
+            <Field label="Title" htmlFor="new-decision-title" isRequired helpText="Be specific. Past similar decisions surface from this.">
               <input
                 className="atlas-input"
+                id="new-decision-title"
                 value={form.title}
                 onChange={(e) => setField("title", e.target.value)}
                 placeholder="e.g. Adopt OAuth provider X for SSO"
@@ -212,10 +195,11 @@ export default function CreateDecision() {
               />
             </Field>
 
-            <Field label="Description" isRequired>
+            <Field label="Description" htmlFor="new-decision-description" isRequired>
               <textarea
                 className="atlas-input"
                 rows={5}
+                id="new-decision-description"
                 value={form.description}
                 onChange={(e) => setField("description", e.target.value)}
                 placeholder="What's the decision, what alternatives did you consider, and what's the scope?"
@@ -223,18 +207,20 @@ export default function CreateDecision() {
               />
             </Field>
 
-            <Field label="Rationale" helpText="Why this choice over the alternatives.">
+            <Field label="Rationale" htmlFor="new-decision-rationale" helpText="Why this choice over the alternatives.">
               <textarea
                 className="atlas-input"
                 rows={3}
+                id="new-decision-rationale"
                 value={form.rationale}
                 onChange={(e) => setField("rationale", e.target.value)}
               />
             </Field>
 
-            <Field label="Impact level">
+            <Field label="Impact level" htmlFor="new-decision-impact_level">
               <select
                 className="atlas-input"
+                id="new-decision-impact_level"
                 value={form.impact_level}
                 onChange={(e) => setField("impact_level", e.target.value)}
               >

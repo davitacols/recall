@@ -1,10 +1,9 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowLeftIcon } from "@heroicons/react/24/outline";
 import { useTheme } from "../utils/ThemeAndAccessibility";
 import { getProjectPalette } from "../utils/projectUi";
 import RichTextEditor from "../components/RichTextEditor";
-import { WorkspaceHero } from "../components/WorkspaceChrome";
+import RecordPageHeader from "../components/RecordPageHeader";
 import api from "../services/api";
 import { useToast } from "../components/Toast";
 
@@ -26,7 +25,6 @@ function CreateConversation() {
     tags: "",
   });
   const [loading, setLoading] = useState(false);
-  const [isNarrow, setIsNarrow] = useState(window.innerWidth < 1024);
 
   const palette = useMemo(() => {
     const base = getProjectPalette(darkMode);
@@ -44,11 +42,6 @@ function CreateConversation() {
     };
   }, [darkMode]);
 
-  useEffect(() => {
-    const onResize = () => setIsNarrow(window.innerWidth < 1024);
-    window.addEventListener("resize", onResize);
-    return () => window.removeEventListener("resize", onResize);
-  }, []);
 
   const handleSubmit = async (event) => {
     event.preventDefault();
@@ -78,49 +71,16 @@ function CreateConversation() {
   };
 
   return (
-    <div style={{ ...page, background: palette.page }}>
-      <WorkspaceHero
-        palette={palette}
-        darkMode={darkMode}
-        variant="memory"
-        eyebrow="New conversation"
-        title="Start a conversation"
-        description="Capture the question, decision, or blocker clearly so the team can respond without extra back-and-forth."
-        actions={
-          <button
-            onClick={() => navigate("/conversations")}
-            style={{ ...backButton, color: palette.muted, border: `1px solid ${palette.line}` }}
-          >
-            <ArrowLeftIcon style={{ width: 15, height: 15 }} />
-            Back to Conversations
-          </button>
-        }
-        aside={
-          !isNarrow ? (
-            <div style={{ ...heroNote, border: `1px solid ${palette.line}`, background: palette.cardAlt }}>
-              <p style={{ ...heroNoteLabel, color: palette.muted }}>Posting flow</p>
-              <p style={{ ...heroNoteTitle, color: palette.text }}>Type, title, then context.</p>
-              <p style={{ ...heroNoteBody, color: palette.muted }}>
-                Keep the title specific, set the right thread type, and add enough background for someone to answer in one pass.
-              </p>
-            </div>
-          ) : null
-        }
+    <div className="memory-page memory-page--conversations">
+      <RecordPageHeader
+        breadcrumb={[{ label: "Conversations", to: "/conversations" }, { label: "New" }]}
+        title="New conversation"
       />
-
       <form
         onSubmit={handleSubmit}
-        style={{
-          ...layout,
-          gridTemplateColumns: isNarrow ? "minmax(0,1fr)" : "minmax(0,1fr) minmax(260px,340px)",
-        }}
+        className="memory-compose"
       >
         <section style={{ ...mainCard, background: palette.card, border: `1px solid ${palette.border}` }}>
-          <div style={sectionHead}>
-            <h2 style={{ ...sectionTitle, color: palette.text }}>Conversation Setup</h2>
-            <p style={{ ...sectionSubtitle, color: palette.muted }}>Type, title, and context in one flow.</p>
-          </div>
-
           <div style={field}>
             <label style={{ ...label, color: palette.muted }}>Type</label>
             <div style={typeGrid}>
@@ -130,6 +90,7 @@ function CreateConversation() {
                   <button
                     key={type.value}
                     type="button"
+                    aria-pressed={selected}
                     onClick={() => setFormData((prev) => ({ ...prev, post_type: type.value }))}
                     style={{
                       ...typeCard,
@@ -147,9 +108,10 @@ function CreateConversation() {
           </div>
 
           <div style={field}>
-            <label style={{ ...label, color: palette.muted }}>Title *</label>
+            <label htmlFor="conversation-title" style={{ ...label, color: palette.muted }}>Title *</label>
             <input
               type="text"
+              id="conversation-title"
               value={formData.title}
               onChange={(event) => setFormData((prev) => ({ ...prev, title: event.target.value }))}
               placeholder="What should the team understand first?"
@@ -168,9 +130,10 @@ function CreateConversation() {
           </div>
 
           <div style={field}>
-            <label style={{ ...label, color: palette.muted }}>Tags</label>
+            <label htmlFor="conversation-tags" style={{ ...label, color: palette.muted }}>Tags</label>
             <input
               type="text"
+              id="conversation-tags"
               value={formData.tags}
               onChange={(event) => setFormData((prev) => ({ ...prev, tags: event.target.value }))}
               placeholder="frontend, auth, urgent"
@@ -198,83 +161,10 @@ function CreateConversation() {
           </div>
         </section>
 
-        <aside style={{ ...sideCard, background: palette.card, border: `1px solid ${palette.border}` }}>
-          <h3 style={{ ...sideTitle, color: palette.text }}>Posting Checklist</h3>
-          <div style={checkList}>
-            <CheckItem text="Title is concrete and specific" palette={palette} />
-            <CheckItem text="Description includes context and desired outcome" palette={palette} />
-            <CheckItem text="Type reflects intent (question, blocker, decision)" palette={palette} />
-            <CheckItem text="Tags added for future discovery" palette={palette} />
-          </div>
-        </aside>
       </form>
     </div>
   );
 }
-
-function CheckItem({ text, palette }) {
-  return (
-    <div style={checkItem}>
-      <span style={{ ...dot, background: palette.cool }} />
-      <span style={{ fontSize: 13, color: palette.muted }}>{text}</span>
-    </div>
-  );
-}
-
-const page = {
-  width: "100%",
-  padding: "clamp(8px, 1.4vw, 14px)",
-  display: "grid",
-  gap: 12,
-};
-
-const backButton = {
-  width: "fit-content",
-  borderRadius: 999,
-  background: "transparent",
-  padding: "8px 12px",
-  fontSize: 12,
-  fontWeight: 700,
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 6,
-  cursor: "pointer",
-};
-
-const heroNote = {
-  borderRadius: 14,
-  padding: "12px 13px",
-  display: "grid",
-  gap: 4,
-  alignContent: "start",
-};
-
-const heroNoteLabel = {
-  margin: 0,
-  fontSize: 10,
-  fontWeight: 700,
-  letterSpacing: "0.08em",
-  textTransform: "uppercase",
-};
-
-const heroNoteTitle = {
-  margin: 0,
-  fontSize: 14,
-  fontWeight: 700,
-  letterSpacing: "-0.02em",
-};
-
-const heroNoteBody = {
-  margin: 0,
-  fontSize: 12,
-  lineHeight: 1.55,
-};
-
-const layout = {
-  display: "grid",
-  gridTemplateColumns: "var(--split-main)",
-  gap: 12,
-};
 
 const mainCard = {
   borderRadius: 16,
@@ -283,15 +173,7 @@ const mainCard = {
   gap: 14,
 };
 
-const sideCard = {
-  borderRadius: 16,
-  padding: "16px 14px",
-  alignSelf: "start",
-};
 
-const sectionHead = { display: "grid", gap: 4 };
-const sectionTitle = { margin: 0, fontSize: 18 };
-const sectionSubtitle = { margin: 0, fontSize: 13 };
 const field = { display: "grid", gap: 7 };
 const label = { margin: 0, fontSize: 12, fontWeight: 700, letterSpacing: "0.06em", textTransform: "uppercase" };
 const helper = { margin: 0, fontSize: 12 };
@@ -348,9 +230,5 @@ const primaryBtn = {
   cursor: "pointer",
 };
 
-const sideTitle = { margin: "0 0 10px", fontSize: 13, textTransform: "uppercase", letterSpacing: "0.08em" };
-const checkList = { display: "grid", gap: 8 };
-const checkItem = { display: "grid", gridTemplateColumns: "10px 1fr", gap: 8, alignItems: "start" };
-const dot = { width: 7, height: 7, borderRadius: 999, marginTop: 6 };
 
 export default CreateConversation;

@@ -1,5 +1,6 @@
+import RecordPageHeader from "../components/RecordPageHeader";
 import React, { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   DocumentTextIcon,
   MagnifyingGlassIcon,
@@ -9,15 +10,11 @@ import {
 import { useToast } from "../components/Toast";
 import {
   Avatar,
-  Badge,
-  Breadcrumb,
   Button,
   EmptyState,
   Field,
   IconButton,
   Lozenge,
-  PageHeader,
-  SectionMessage,
   Tabs,
 } from "../components/atlas";
 import { useAgentContextHint } from "../components/AgentDock";
@@ -149,7 +146,6 @@ export default function Documents() {
       }
       return;
     }
-    navigate(`/business/documents/${doc.id}`);
   };
 
   const handleSubmit = async (event) => {
@@ -201,11 +197,11 @@ export default function Documents() {
   }));
 
   return (
-    <div style={{ padding: "0 var(--page-x) 32px" }}>
-      <PageHeader
+    <div className="memory-page memory-page--documents">
+      <RecordPageHeader
         breadcrumb={[
           { label: "Knoledgr", to: "/" },
-          { label: "Documents" },
+          { label: "Pages" },
         ]}
         title="Pages"
         subtitle="Working documents, guides, and policies for this workspace."
@@ -223,16 +219,12 @@ export default function Documents() {
             </Button>
           </>
         }
-        style={{ padding: "24px 0 0", background: "transparent" }}
+        tabs={<Tabs tabs={typeTabs} value={typeFilter} onChange={setTypeFilter} />}
       />
 
-      <div style={{ marginTop: 16 }}>
-        <Tabs tabs={typeTabs} value={typeFilter} onChange={setTypeFilter} />
-      </div>
-
-      <div style={toolbar}>
-        <div style={{ position: "relative", flex: 1, maxWidth: 360 }}>
-          <MagnifyingGlassIcon style={searchIcon} />
+      <div className="memory-toolbar">
+        <div className="memory-search">
+          <MagnifyingGlassIcon aria-hidden="true" />
           <input
             type="search"
             value={query}
@@ -242,23 +234,22 @@ export default function Documents() {
             }}
             placeholder="Search pages…"
             className="atlas-input"
-            style={{ paddingLeft: 32 }}
+            aria-label="Search pages"
           />
         </div>
         <Button appearance="subtle" onClick={() => handleSearch(query)} isDisabled={busySearch}>
           {busySearch ? "Searching…" : "Search"}
         </Button>
-        <span style={{ flex: 1 }} />
-        <span style={{ fontSize: 12, color: "var(--app-muted)" }}>Sort:</span>
+        <label className="memory-sort">Sort
         <select
           value={sortMode}
           onChange={(e) => setSortMode(e.target.value)}
           className="atlas-input"
-          style={{ width: 160 }}
         >
           <option value="recent">Recently updated</option>
           <option value="title">Title (A–Z)</option>
         </select>
+        </label>
       </div>
 
       {loading ? (
@@ -266,7 +257,7 @@ export default function Documents() {
       ) : visibleDocs.length === 0 ? (
         <EmptyState
           icon={<DocumentTextIcon style={{ width: "100%", height: "100%" }} />}
-          title="No pages yet"
+          title={query.trim() || typeFilter !== "all" ? "No matching pages" : "No pages yet"}
           description="Create a page to capture team knowledge, or upload a file your team can find later."
           primaryAction={
             <Button appearance="primary" onClick={() => setShowModal(true)}>
@@ -275,62 +266,38 @@ export default function Documents() {
           }
         />
       ) : (
-        <div style={tableWrap}>
-          <table style={tableStyle}>
-            <thead>
-              <tr style={tableHeadRow}>
-                <th style={{ ...th, width: "50%" }}>Title</th>
-                <th style={th}>Type</th>
-                <th style={th}>Owner</th>
-                <th style={th}>Updated</th>
-                <th style={{ ...th, textAlign: "right" }}>Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {visibleDocs.map((doc) => (
-                <tr key={doc.id} style={tableRow}>
-                  <td style={td}>
-                    <button type="button" onClick={() => handleOpen(doc)} style={titleButton}>
-                      <DocumentTextIcon style={{ width: 16, height: 16, color: "var(--b400)", flexShrink: 0 }} />
-                      <span style={{ minWidth: 0 }}>
-                        <span style={titleText}>{doc.title || "Untitled"}</span>
-                        {doc.description ? (
-                          <span style={excerptText}>{stripHtml(doc.description).slice(0, 140)}</span>
-                        ) : null}
-                      </span>
-                    </button>
-                  </td>
-                  <td style={td}>
-                    <Lozenge>{doc.document_type || "other"}</Lozenge>
-                  </td>
-                  <td style={td}>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                      <Avatar size="sm" name={doc.created_by_name || doc.owner || "—"} />
-                      <span style={{ fontSize: 13, color: "var(--app-text)" }}>
-                        {doc.created_by_name || doc.owner || "—"}
-                      </span>
-                    </span>
-                  </td>
-                  <td style={td}>
-                    <span style={{ fontSize: 13, color: "var(--app-muted)" }}>{formatDate(doc.updated_at || doc.created_at)}</span>
-                  </td>
-                  <td style={{ ...td, textAlign: "right" }}>
-                    <Button appearance="subtle" size="sm" onClick={() => handleOpen(doc)}>
-                      Open
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ul className="memory-list" aria-label="Pages">
+          {visibleDocs.map((doc) => (
+            <li key={doc.id} className="memory-doc-row">
+              <span className="memory-list-mark"><DocumentTextIcon aria-hidden="true" /></span>
+              <div>
+                <Link className="memory-title-link" to={`/business/documents/${doc.id}`}>{doc.title || "Untitled"}</Link>
+                {doc.description && <p className="memory-list-copy">{stripHtml(doc.description).slice(0, 160)}</p>}
+                <div className="memory-list-meta">
+                  <Lozenge>{doc.document_type || "other"}</Lozenge>
+                  <span className="memory-byline">
+                    <Avatar size="xs" name={doc.created_by_name || doc.owner || "Unknown"} />
+                    {doc.created_by_name || doc.owner || "Unknown"}
+                  </span>
+                  <span>Updated {formatDate(doc.updated_at || doc.created_at)}</span>
+                </div>
+              </div>
+              {doc.has_file && (
+                <Button appearance="subtle" size="sm" onClick={() => handleOpen(doc)}>
+                  {doc.file_type?.includes("pdf") ? "Preview PDF" : "Download file"}
+                </Button>
+              )}
+            </li>
+          ))}
+        </ul>
       )}
 
       {showModal ? (
         <Modal onClose={() => setShowModal(false)} title="Create page">
           <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <Field label="Title" isRequired>
+            <Field label="Title" htmlFor="new-page-title" isRequired>
               <input
+                id="new-page-title"
                 value={formData.title}
                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
                 className="atlas-input"
@@ -338,15 +305,17 @@ export default function Documents() {
                 autoFocus
               />
             </Field>
-            <Field label="Description">
+            <Field label="Description" htmlFor="new-page-description">
               <input
+                id="new-page-description"
                 value={formData.description}
                 onChange={(e) => setFormData({ ...formData, description: e.target.value })}
                 className="atlas-input"
               />
             </Field>
-            <Field label="Type">
+            <Field label="Type" htmlFor="new-page-document_type">
               <select
+                id="new-page-document_type"
                 value={formData.document_type}
                 onChange={(e) => setFormData({ ...formData, document_type: e.target.value })}
                 className="atlas-input"
@@ -356,16 +325,18 @@ export default function Documents() {
                 ))}
               </select>
             </Field>
-            <Field label="Content">
+            <Field label="Content" htmlFor="new-page-content">
               <textarea
+                id="new-page-content"
                 value={formData.content}
                 onChange={(e) => setFormData({ ...formData, content: e.target.value })}
                 className="atlas-input"
                 rows={6}
               />
             </Field>
-            <Field label="File (optional)">
+            <Field label="File (optional)" htmlFor="new-page-file">
               <input
+                id="new-page-file"
                 type="file"
                 onChange={(e) => setUploadFile(e.target.files?.[0] || null)}
                 style={{ fontSize: 14 }}
@@ -439,95 +410,11 @@ function SkeletonTable() {
   );
 }
 
-const toolbar = {
-  display: "flex",
-  alignItems: "center",
-  gap: 8,
-  padding: "16px 0",
-};
-
-const searchIcon = {
-  position: "absolute",
-  left: 8,
-  top: 8,
-  width: 16,
-  height: 16,
-  color: "var(--app-muted)",
-  pointerEvents: "none",
-};
-
 const tableWrap = {
   background: "var(--app-surface)",
   border: "1px solid var(--app-border)",
-  borderRadius: 4,
+  borderRadius: 12,
   overflow: "hidden",
-};
-
-const tableStyle = {
-  width: "100%",
-  borderCollapse: "collapse",
-};
-
-const tableHeadRow = {
-  background: "var(--app-surface-alt)",
-};
-
-const th = {
-  textAlign: "left",
-  fontSize: 11,
-  fontWeight: 700,
-  letterSpacing: "0.04em",
-  textTransform: "uppercase",
-  color: "var(--app-muted)",
-  padding: "10px 16px",
-  borderBottom: "1px solid var(--app-border)",
-};
-
-const tableRow = {
-  borderBottom: "1px solid var(--app-border-subtle)",
-};
-
-const td = {
-  padding: "12px 16px",
-  fontSize: 14,
-  color: "var(--app-text)",
-  verticalAlign: "middle",
-};
-
-const titleButton = {
-  display: "inline-flex",
-  alignItems: "flex-start",
-  gap: 8,
-  padding: 0,
-  background: "transparent",
-  border: "none",
-  cursor: "pointer",
-  textAlign: "left",
-  font: "inherit",
-  color: "inherit",
-  maxWidth: "100%",
-};
-
-const titleText = {
-  display: "block",
-  fontSize: 14,
-  fontWeight: 600,
-  color: "var(--app-link)",
-  whiteSpace: "nowrap",
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  maxWidth: 480,
-};
-
-const excerptText = {
-  display: "block",
-  marginTop: 2,
-  fontSize: 12,
-  color: "var(--app-muted)",
-  whiteSpace: "nowrap",
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  maxWidth: 480,
 };
 
 const modalBackdrop = {

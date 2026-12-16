@@ -6,6 +6,7 @@ import React from "react";
  */
 export default function Field({
   label,
+  htmlFor,
   helpText,
   errorText,
   isRequired = false,
@@ -16,6 +17,7 @@ export default function Field({
     <div style={{ display: "flex", flexDirection: "column", gap: 4, ...style }}>
       {label ? (
         <label
+          htmlFor={htmlFor}
           style={{
             fontSize: 12,
             fontWeight: 600,

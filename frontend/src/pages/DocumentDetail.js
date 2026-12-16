@@ -1,22 +1,20 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import {
   ArrowDownTrayIcon,
-  ChatBubbleLeftIcon,
-  EyeIcon,
   PencilIcon,
   ShareIcon,
   TrashIcon,
 } from "@heroicons/react/24/outline";
 import { useToast } from "../components/Toast";
+import RecordPageHeader from "../components/RecordPageHeader";
+import "../components/RecordSidebar.css";
 import RichText from "../components/RichText";
 import {
   Avatar,
-  Breadcrumb,
   Button,
   Field,
   Lozenge,
-  PageHeader,
   SectionMessage,
 } from "../components/atlas";
 import { useAgentContextHint } from "../components/AgentDock";
@@ -36,18 +34,6 @@ function formatDate(value) {
   return d.toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
 }
 
-function deriveHeadings(html) {
-  if (!html) return [];
-  const headings = [];
-  const re = /<h([1-3])[^>]*>(.*?)<\/h\1>/gi;
-  let match;
-  while ((match = re.exec(html))) {
-    const text = match[2].replace(/<[^>]+>/g, "").trim();
-    if (text) headings.push({ level: Number(match[1]), text });
-  }
-  return headings;
-}
-
 export default function DocumentDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
@@ -63,6 +49,8 @@ export default function DocumentDetail() {
   const [form, setForm] = useState({ title: "", description: "", document_type: "other", content: "" });
   const [fileUrl, setFileUrl] = useState("");
   const [busy, setBusy] = useState(false);
+  const [headings, setHeadings] = useState([]);
+  const bodyRef = useRef(null);
 
   // Frame the agent dock around this page. Doc Drafter is the natural
   // specialist — summarize, draft follow-ups, generate updates.
@@ -202,7 +190,27 @@ export default function DocumentDetail() {
     }
   };
 
-  const headings = useMemo(() => deriveHeadings(doc?.content || ""), [doc?.content]);
+  useEffect(() => {
+    const elements = bodyRef.current?.querySelectorAll("h1, h2, h3") || [];
+    setHeadings(Array.from(elements).flatMap((heading, index) => {
+      const text = heading.textContent.trim();
+      if (!text) return [];
+      const id = `page-heading-${index + 1}`;
+      heading.id = id;
+      return [{ id, text, level: Number(heading.tagName[1]) }];
+    }));
+  }, [doc?.content, editing, loading]);
+
+  const sharePage = async () => {
+    try {
+      const url = new URL(window.location.href);
+      url.hash = "";
+      await navigator.clipboard.writeText(url.href);
+      toast.success?.("Page link copied");
+    } catch {
+      toast.error?.("Couldn't copy the page link. You can copy it from the address bar.");
+    }
+  };
 
   if (loading) {
     return <div style={{ padding: 32, color: "var(--app-muted)" }}>Loading page…</div>;
@@ -218,21 +226,19 @@ export default function DocumentDetail() {
   }
 
   return (
-    <div style={{ padding: "0 var(--page-x) 32px" }}>
-      <PageHeader
+    <div className="memory-page memory-page--documents">
+      <RecordPageHeader
         breadcrumb={[
-          { label: "Knoledgr", to: "/" },
           { label: "Pages", to: "/business/documents" },
-          { label: doc.title || "Untitled" },
+          { label: DOC_TYPES.find((type) => type.id === doc.document_type)?.label || "Page" },
         ]}
         title={doc.title || "Untitled"}
         subtitle={
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+          <span className="memory-byline">
             <Avatar size="sm" name={doc.created_by_name || doc.owner || "User"} />
             <span>{doc.created_by_name || doc.owner || "Unknown"}</span>
             <span style={{ color: "var(--app-text-disabled)" }}>·</span>
             <span>Last updated {formatDate(doc.updated_at || doc.created_at)}</span>
-            <Lozenge>{doc.document_type || "other"}</Lozenge>
           </span>
         }
         actions={
@@ -243,45 +249,44 @@ export default function DocumentDetail() {
             </>
           ) : (
             <>
-              <Button appearance="subtle" iconBefore={<EyeIcon style={{ width: 14, height: 14 }} />}>Watch</Button>
-              <Button appearance="subtle" iconBefore={<ShareIcon style={{ width: 14, height: 14 }} />}>Share</Button>
+              {headings.length > 0 && <a className="atlas-btn atlas-btn--subtle memory-open-context" href="#page-outline">On this page</a>}
+              <Button appearance="subtle" onClick={sharePage} iconBefore={<ShareIcon style={{ width: 14, height: 14 }} />}>Copy link</Button>
               <Button appearance="subtle" iconBefore={<ArrowDownTrayIcon style={{ width: 14, height: 14 }} />} onClick={handleExportPDF}>
                 Export PDF
               </Button>
-              <Button appearance="default" iconBefore={<PencilIcon style={{ width: 14, height: 14 }} />} onClick={() => setEditing(true)}>
+              <Button appearance="primary" iconBefore={<PencilIcon style={{ width: 14, height: 14 }} />} onClick={() => setEditing(true)}>
                 Edit
               </Button>
             </>
           )
         }
-        style={{ padding: "24px 0 0", background: "transparent" }}
       />
 
       {error ? <SectionMessage tone="error" style={{ marginTop: 16 }}>{error}</SectionMessage> : null}
 
-      <div style={pageGrid}>
-        <article style={articleColumn}>
+      <div className="memory-grid">
+        <article className="memory-reader">
           {editing ? (
             <form onSubmit={handleSave} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-              <Field label="Title" isRequired>
-                <input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="atlas-input" required />
+              <Field label="Title" htmlFor="edit-page-title" isRequired>
+                <input id="edit-page-title" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} className="atlas-input" required />
               </Field>
-              <Field label="Description">
-                <input value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="atlas-input" />
+              <Field label="Description" htmlFor="edit-page-description">
+                <input id="edit-page-description" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="atlas-input" />
               </Field>
-              <Field label="Type">
-                <select value={form.document_type} onChange={(e) => setForm({ ...form, document_type: e.target.value })} className="atlas-input">
+              <Field label="Type" htmlFor="edit-page-document_type">
+                <select id="edit-page-document_type" value={form.document_type} onChange={(e) => setForm({ ...form, document_type: e.target.value })} className="atlas-input">
                   {DOC_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
                 </select>
               </Field>
-              <Field label="Content" helpText="HTML or plain text. A rich editor will land here in a later pass.">
-                <textarea value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} className="atlas-input" rows={18} />
+              <Field label="Content" htmlFor="edit-page-content" helpText="Plain text, Markdown, or HTML.">
+                <textarea id="edit-page-content" value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} className="atlas-input" rows={18} />
               </Field>
             </form>
           ) : (
             <>
               {doc.description ? (
-                <p style={{ margin: "0 0 16px", fontSize: 16, color: "var(--app-muted)", lineHeight: 1.5 }}>{doc.description}</p>
+                <p className="memory-doc-lead">{doc.description}</p>
               ) : null}
               {doc.has_file && fileUrl ? (
                 <div style={{ marginBottom: 24, border: "1px solid var(--app-border)", borderRadius: 4, overflow: "hidden" }}>
@@ -296,14 +301,14 @@ export default function DocumentDetail() {
                 </div>
               ) : null}
               {doc.content ? (
-                <RichText content={doc.content} className="atlas-article" />
+                <div ref={bodyRef}><RichText content={doc.content} className="atlas-article" /></div>
               ) : (
                 <p style={{ color: "var(--app-text-disabled)", fontSize: 14 }}>This page has no content yet.</p>
               )}
             </>
           )}
 
-          <section style={{ marginTop: 48, paddingTop: 24, borderTop: "1px solid var(--app-border-subtle)" }}>
+          <section className="memory-comments" id="page-comments">
             <h2 style={{ margin: "0 0 16px", fontSize: 16, fontWeight: 600 }}>
               Comments
               <span style={{ marginLeft: 8, fontSize: 12, fontWeight: 400, color: "var(--app-muted)" }}>{comments.length}</span>
@@ -313,11 +318,12 @@ export default function DocumentDetail() {
                 value={newComment}
                 onChange={(e) => setNewComment(e.target.value)}
                 placeholder="Leave a comment…"
+                aria-label="Comment"
                 className="atlas-input"
                 rows={3}
               />
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
-                <Button appearance="primary" type="submit" isDisabled={!newComment.trim()}>Save</Button>
+                <Button appearance="primary" type="submit" isDisabled={!newComment.trim()}>Post comment</Button>
               </div>
             </form>
             <div>
@@ -340,89 +346,38 @@ export default function DocumentDetail() {
           </section>
         </article>
 
-        <aside style={sidePanel}>
-          <div style={{ padding: 16 }}>
-            <h3 style={panelTitle}>Page info</h3>
-            <DetailRow label="Type" value={<Lozenge>{doc.document_type || "other"}</Lozenge>} />
-            <DetailRow label="Author" value={
-              <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                <Avatar size="sm" name={doc.created_by_name || doc.owner || ""} />
-                <span style={{ fontSize: 13 }}>{doc.created_by_name || doc.owner || "—"}</span>
-              </span>
-            } />
-            <DetailRow label="Created" value={<span style={{ fontSize: 13, color: "var(--app-text)" }}>{formatDate(doc.created_at)}</span>} />
-            <DetailRow label="Updated" value={<span style={{ fontSize: 13, color: "var(--app-text)" }}>{formatDate(doc.updated_at)}</span>} />
-            {Array.isArray(doc.tags) && doc.tags.length ? (
-              <DetailRow
-                label="Tags"
-                value={
-                  <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-                    {doc.tags.map((t) => <Lozenge key={t}>{t}</Lozenge>)}
-                  </div>
-                }
-              />
-            ) : null}
-          </div>
-
-          {headings.length ? (
-            <div style={{ padding: "0 16px 16px" }}>
-              <h3 style={{ ...panelTitle, marginBottom: 4 }}>On this page</h3>
-              <nav style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                {headings.map((h, i) => (
-                  <span key={i} style={{ fontSize: 13, color: "var(--app-muted)", paddingLeft: (h.level - 1) * 12 }}>
-                    {h.text}
-                  </span>
+        <aside className="memory-rail" aria-label="Page context">
+          {headings.length > 0 && (
+            <section id="page-outline">
+              <h2>On this page</h2>
+              <nav className="memory-outline" aria-label="On this page">
+                {headings.map((heading) => (
+                  <a key={heading.id} href={`#${heading.id}`} style={{ paddingInlineStart: (heading.level - 1) * 10 }}>
+                    {heading.text}
+                  </a>
                 ))}
+                <a href="#page-comments">Comments</a>
               </nav>
-            </div>
-          ) : null}
-
-          <div style={{ padding: 16, borderTop: "1px solid var(--app-border-subtle)" }}>
+            </section>
+          )}
+          <section>
+            <h2>Page details</h2>
+            <dl className="record-metadata">
+              <div><dt>Type</dt><dd><Lozenge>{doc.document_type || "other"}</Lozenge></dd></div>
+              <div><dt>Created</dt><dd>{formatDate(doc.created_at)}</dd></div>
+              {Array.isArray(doc.tags) && doc.tags.length > 0 && (
+                <div><dt>Tags</dt><dd className="record-tags">{doc.tags.map((tag) => <span key={tag}>{tag}</span>)}</dd></div>
+              )}
+            </dl>
+          </section>
+          <details className="memory-article-tools">
+            <summary>Page actions</summary>
             <Button appearance="danger" size="sm" iconBefore={<TrashIcon style={{ width: 12, height: 12 }} />} onClick={handleDelete}>
               Delete page
             </Button>
-          </div>
+          </details>
         </aside>
       </div>
     </div>
   );
 }
-
-function DetailRow({ label, value }) {
-  return (
-    <div style={{ display: "grid", gridTemplateColumns: "100px 1fr", alignItems: "center", padding: "6px 0", gap: 8 }}>
-      <span style={{ fontSize: 12, color: "var(--app-muted)" }}>{label}</span>
-      <div>{value}</div>
-    </div>
-  );
-}
-
-const pageGrid = {
-  display: "grid",
-  gridTemplateColumns: "var(--split-main)",
-  gap: 32,
-  marginTop: 16,
-  alignItems: "start",
-};
-
-const articleColumn = {
-  maxWidth: 760,
-  fontSize: 15,
-  lineHeight: 1.55,
-  color: "var(--app-text)",
-};
-
-const sidePanel = {
-  background: "var(--app-surface-alt)",
-  border: "1px solid var(--app-border)",
-  borderRadius: 4,
-};
-
-const panelTitle = {
-  margin: "0 0 8px",
-  fontSize: 11,
-  fontWeight: 700,
-  textTransform: "uppercase",
-  letterSpacing: "0.04em",
-  color: "var(--app-muted)",
-};

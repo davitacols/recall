@@ -1,3 +1,4 @@
+import RecordPageHeader from "../components/RecordPageHeader";
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import {
@@ -16,7 +17,6 @@ import {
   Button,
   EmptyState,
   Lozenge,
-  PageHeader,
   SectionMessage,
   Tabs,
 } from "../components/atlas";
@@ -115,11 +115,11 @@ export default function Decisions() {
   }));
 
   return (
-    <div style={{ padding: "0 var(--page-x) 32px" }}>
-      <PageHeader
+    <div className="memory-page memory-page--decisions">
+      <RecordPageHeader
         breadcrumb={[{ label: "Knoledgr", to: "/" }, { label: "Decisions" }]}
         title="Decisions"
-        subtitle="What your team decided, and why. A decision without its why cannot answer anything later."
+        subtitle="Review what your team decided and the reasoning behind it."
         actions={
           <>
             <Button
@@ -142,32 +142,28 @@ export default function Decisions() {
             </Button>
           </>
         }
-        style={{ padding: "24px 0 0", background: "transparent" }}
+        tabs={<Tabs tabs={tabs} value={tab} onChange={setTab} />}
       />
 
-      <div style={{ marginTop: 16 }}>
-        <Tabs tabs={tabs} value={tab} onChange={setTab} />
-      </div>
-
-      <div style={toolbar}>
-        <div style={{ position: "relative", maxWidth: 360, flex: 1 }}>
-          <MagnifyingGlassIcon style={searchIcon} />
+      <div className="memory-toolbar">
+        <div className="memory-search">
+          <MagnifyingGlassIcon aria-hidden="true" />
           <input
             type="search"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search decisions"
             className="atlas-input"
-            style={{ paddingLeft: 32 }}
+            aria-label="Search decisions"
           />
         </div>
-        <span style={{ flex: 1 }} />
-        <span style={{ fontSize: 12, color: "var(--app-muted)" }}>Sort:</span>
-        <select value={sort} onChange={(e) => setSort(e.target.value)} className="atlas-input" style={{ width: 160 }}>
+        <label className="memory-sort">Sort
+        <select value={sort} onChange={(e) => setSort(e.target.value)} className="atlas-input">
           <option value="recent">Most recent</option>
           <option value="oldest">Oldest first</option>
           <option value="title">Title (A–Z)</option>
         </select>
+        </label>
       </div>
 
       {error ? <SectionMessage tone="error" style={{ marginBottom: 16 }}>{error}</SectionMessage> : null}
@@ -177,8 +173,7 @@ export default function Decisions() {
           the difference. */}
       {missingOnly ? (
         <SectionMessage tone="warning" style={{ marginBottom: 16 }}>
-          Showing only decisions with no why recorded. These cannot answer a
-          question about themselves later.{" "}
+          Showing decisions without a recorded rationale.{" "}
           <Link to="/decisions">Show all decisions</Link>
         </SectionMessage>
       ) : null}
@@ -188,18 +183,18 @@ export default function Decisions() {
       ) : visible.length === 0 ? (
         <EmptyState
           icon={<DocumentCheckIcon style={{ width: "100%", height: "100%" }} />}
-          title={tab === "all" ? "No decisions yet" : "No decisions in this state"}
+          title={search.trim() ? "No matching decisions" : tab === "all" ? "No decisions yet" : "No decisions in this state"}
           description="A decision here records the reasoning behind a choice, so the next person does not have to guess at it."
           primaryAction={<Button appearance="primary" onClick={() => navigate("/decisions/new")}>New decision</Button>}
         />
       ) : (
-        <ul style={cardList}>
+        <ul className="memory-list">
           {visible.map((d) => (
-            <li key={d.id} style={card}>
-              <div style={cardTop}>
-                <Link to={`/decisions/${d.id}`} style={titleLink}>
-                  <span style={cardRef}>DEC-{d.id}</span>
-                  <span style={titleText}>{d.title || "Untitled decision"}</span>
+            <li key={d.id}>
+              <div className="memory-list-top">
+                <Link to={`/decisions/${d.id}`} className="memory-title-link">
+                  <span className="memory-list-ref">DEC-{d.id}</span>
+                  {d.title || "Untitled decision"}
                 </Link>
                 <Lozenge variant={statusToVariant(d.status)}>
                   {(d.status || "proposed").replace(/_/g, " ")}
@@ -210,32 +205,27 @@ export default function Decisions() {
                   rendered, which is how a record reaches 44% with nobody
                   noticing: a gap nobody can see is a gap nobody fills. */}
               {d.has_rationale ? (
-                <p style={whyText}>{d.rationale}</p>
+                <p className="memory-list-copy">{d.rationale}</p>
               ) : (
                 <div style={whyMissing}>
-                  <span>No why recorded — this decision cannot answer anything later.</span>
+                  <span>No rationale recorded.</span>
                   <Button
                     appearance="subtle"
                     size="sm"
                     onClick={() => navigate(`/decisions/${d.id}?focus=rationale`)}
                   >
-                    Add why
+                    Add rationale
                   </Button>
                 </div>
               )}
 
-              <div style={cardMeta}>
+              <div className="memory-list-meta">
                 {d.pull_request_count ? (
                   <Link to={`/decisions/${d.id}#code`} style={metaLink}>
                     <CodeBracketIcon style={metaIcon} />
                     {d.pull_request_count} pull request{d.pull_request_count === 1 ? "" : "s"}
                   </Link>
-                ) : (
-                  <span style={metaMuted}>
-                    <CodeBracketIcon style={metaIcon} />
-                    Not linked to code
-                  </span>
-                )}
+                ) : null}
 
                 {d.conversation_id ? (
                   <Link to={`/conversations/${d.conversation_id}`} style={metaLink}>
@@ -281,20 +271,9 @@ function SkeletonTable() {
   );
 }
 
-const toolbar = { display: "flex", alignItems: "center", gap: 8, padding: "16px 0" };
-const searchIcon = { position: "absolute", left: 8, top: 8, width: 16, height: 16, color: "var(--app-muted)", pointerEvents: "none" };
 const tableWrap = { background: "var(--app-surface)", border: "1px solid var(--app-border)", borderRadius: 10, overflow: "hidden" };
-const titleLink = { display: "block", color: "inherit", textDecoration: "none" };
-const cardList = { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 10 };
-const card = { background: "var(--app-surface)", border: "1px solid var(--app-border)", borderRadius: 10, padding: "14px 16px" };
-const cardTop = { display: "flex", alignItems: "center", gap: 10 };
-const cardRef = { fontSize: 12, fontWeight: 600, color: "var(--app-muted)", marginRight: 8, fontVariantNumeric: "tabular-nums" };
-/* The reasoning, at reading size. It is the content of the row, not a hint
-   under the title, so it gets normal body treatment and room to wrap. */
-const whyText = { margin: "8px 0 0", fontSize: 14, lineHeight: 1.5, color: "var(--app-text)", maxWidth: "72ch" };
+
 const whyMissing = { display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", margin: "8px 0 0", padding: "8px 10px", borderRadius: 8, border: "1px dashed var(--app-border-strong, var(--app-border))", fontSize: 13, color: "var(--app-muted)" };
-const cardMeta = { display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap", marginTop: 12, fontSize: 12, color: "var(--app-muted)" };
 const metaLink = { display: "inline-flex", alignItems: "center", gap: 5, color: "var(--app-muted)", textDecoration: "none" };
 const metaMuted = { display: "inline-flex", alignItems: "center", gap: 5, color: "var(--app-muted)" };
 const metaIcon = { width: 13, height: 13 };
-const titleText = { display: "block", fontSize: 14, fontWeight: 600, color: "var(--app-text)", letterSpacing: "-0.005em" };

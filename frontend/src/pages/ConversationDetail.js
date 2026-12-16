@@ -24,7 +24,7 @@ import { useTheme } from "../utils/ThemeAndAccessibility";
 import { useToast } from "../components/Toast";
 import api from "../services/api";
 import MentionTagInput from "../components/MentionTagInput";
-import RichTextRenderer from "../components/RichTextRenderer";
+import RichText from "../components/RichText";
 import { getAvatarUrl } from "../utils/avatarUtils";
 import AIAssistant from "../components/AIAssistant";
 import ContextPanel from "../components/ContextPanel";
@@ -32,6 +32,7 @@ import QuickLink from "../components/QuickLink";
 import { buildAskRecallPath } from "../utils/askRecall";
 import { useAgentContextHint } from "../components/AgentDock";
 import "./ConversationDetail.css";
+import "../styles/recordPages.css";
 
 const REACTIONS = [
   { type: "agree", Icon: HandThumbUpIcon, label: "Agree" },
@@ -55,7 +56,7 @@ function initial(name) {
   return String(name || "U").trim().charAt(0).toUpperCase();
 }
 
-function ReplyItem({ reply, depth = 0, onEdit, onDelete, currentUserId, darkMode }) {
+function ReplyItem({ reply, depth = 0, onEdit, onDelete, currentUserId }) {
   const [isEditing, setIsEditing] = useState(false);
   const [editContent, setEditContent] = useState(reply.content);
 
@@ -108,7 +109,7 @@ function ReplyItem({ reply, depth = 0, onEdit, onDelete, currentUserId, darkMode
           </>
         ) : (
           <div className="cd-reply-body">
-            <RichTextRenderer content={reply.content} darkMode={darkMode} />
+            <RichText content={reply.content} className="memory-prose" />
           </div>
         )}
       </div>
@@ -123,7 +124,6 @@ function ReplyItem({ reply, depth = 0, onEdit, onDelete, currentUserId, darkMode
               onEdit={onEdit}
               onDelete={onDelete}
               currentUserId={currentUserId}
-              darkMode={darkMode}
             />
           ))}
         </div>
@@ -441,7 +441,7 @@ export default function ConversationDetail() {
   const askQuestion = `For the conversation titled "${conversation.title || "Untitled conversation"}", what needs a response, decision, or follow-up next?`;
 
   return (
-    <div className="cd">
+    <div className="cd memory-page memory-page--conversations">
       <Link to="/conversations" className="cd-back"><ArrowLeftIcon /> All conversations</Link>
 
       <header className="cd-head">
@@ -449,8 +449,7 @@ export default function ConversationDetail() {
           <div className="cd-origin">
             <InboxArrowDownIcon />
             <span>
-              Captured from a merged pull request. Nobody typed this — the
-              transcript below names who said what.
+              Captured from a merged pull request.
             </span>
             {conversation.source_url ? (
               <a href={conversation.source_url} target="_blank" rel="noreferrer noopener">
@@ -465,12 +464,12 @@ export default function ConversationDetail() {
             <TypeIcon /> {type}
           </span>
           <span style={{ fontSize: 12.5, color: "var(--app-muted)" }}>
-            {replyCount} {replyCount === 1 ? "reply" : "replies"} · {reactionTotal} reactions
+            <a href="#conversation-replies">{replyCount} {replyCount === 1 ? "reply" : "replies"}</a> · {reactionTotal} {reactionTotal === 1 ? "reaction" : "reactions"}
           </span>
         </div>
 
         {isEditingPost ? (
-          <input className="cd-title-input" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
+          <input className="cd-title-input" aria-label="Conversation title" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
         ) : (
           <h1 className="cd-title">{conversation.title}</h1>
         )}
@@ -483,7 +482,7 @@ export default function ConversationDetail() {
             <div className="cd-byline-name">{authorName}</div>
             <div className="cd-byline-meta">
               {captured ? "Recorded for the workspace · " : "Created "}
-              {createdLabel} · Updated {updatedLabel}
+              {createdLabel}{updatedLabel !== createdLabel && ` · Updated ${updatedLabel}`}
             </div>
           </div>
         </div>
@@ -542,12 +541,12 @@ export default function ConversationDetail() {
       <div className="cd-layout">
         <div className="cd-main">
           {/* Original post */}
-          <section className="cd-card">
+          <section className="cd-card memory-reader">
             {isEditingPost ? (
               <textarea className="cd-edit-area" value={editContent} onChange={(e) => setEditContent(e.target.value)} rows={10} />
             ) : (
               <div className="cd-content">
-                <RichTextRenderer content={conversation.content} darkMode={darkMode} />
+                <RichText content={conversation.content} className="memory-prose" />
               </div>
             )}
 
@@ -571,7 +570,7 @@ export default function ConversationDetail() {
           </section>
 
           {/* Replies */}
-          <section className="cd-card">
+          <section className="cd-card" id="conversation-replies">
             <h2 className="cd-replies-head"><ChatBubbleLeftIcon /> Replies ({replyCount})</h2>
 
             {replyCount === 0 ? (
@@ -584,7 +583,6 @@ export default function ConversationDetail() {
                   onEdit={handleEditReply}
                   onDelete={handleDeleteReply}
                   currentUserId={currentUserId}
-                  darkMode={darkMode}
                 />
               ))
             )}
@@ -613,8 +611,6 @@ export default function ConversationDetail() {
           <section className="record-section">
             <h2 className="record-heading"><InformationCircleIcon aria-hidden="true" />Details</h2>
             <dl className="record-metadata">
-              <div><dt>Type</dt><dd className="cd-record-type">{type}</dd></div>
-              <div><dt>Author</dt><dd>{authorName}</dd></div>
               <div><dt>Created</dt><dd>{createdLabel}</dd></div>
               {updatedLabel !== createdLabel && <div><dt>Updated</dt><dd>{updatedLabel}</dd></div>}
             </dl>

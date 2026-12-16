@@ -1,8 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import RichText, { toPlainExcerpt } from "../components/RichText";
+import RichText from "../components/RichText";
 import {
-  ArrowLeftIcon,
   ArrowRightIcon,
   BoltIcon,
   CalendarIcon,
@@ -22,17 +21,16 @@ import api from "../services/api";
 import { useToast } from "../components/Toast";
 import {
   Avatar,
-  Breadcrumb,
   Button,
   EmptyState,
   Field,
   IconButton,
   Lozenge,
-  PageHeader,
   SectionMessage,
   Tabs,
 } from "../components/atlas";
 import { useAgentContextHint, useAgentDock } from "../components/AgentDock";
+import RecordPageHeader from "../components/RecordPageHeader";
 import GitHubPRPicker from "../components/integrations/GitHubPRPicker";
 import "./DecisionDetail.css";
 
@@ -450,28 +448,17 @@ This cannot be undone.`)) {
   }
 
   return (
-    <div className="di">
-      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "24px 32px 0" }}>
-        <IconButton icon={<ArrowLeftIcon style={{ width: 16, height: 16 }} />} label="Back" onClick={() => navigate(-1)} />
-        <Breadcrumb
-          items={[
-            { label: "Knoledgr", to: "/" },
-            { label: "Decisions", to: "/decisions" },
-            { label: decision.title || `#${id}` },
-          ]}
-        />
-      </div>
-
-      <div style={{ padding: "0 var(--page-x)" }}>
-        <PageHeader
-          title={
-            <span style={{ display: "inline-flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
-              {decision.title}
+    <div className="di memory-page memory-page--decisions">
+      <div>
+        <RecordPageHeader
+          breadcrumb={[{ label: "Decisions", to: "/decisions" }, { label: `DEC-${id}` }]}
+          title={decision.title || "Untitled decision"}
+          meta={
+            <>
               <Lozenge variant={statusVariant(decision.status)}>{decision.status?.replace(/_/g, " ") || "unknown"}</Lozenge>
-              {decision.impact_level ? <Lozenge variant={impactVariant(decision.impact_level)}>{decision.impact_level} impact</Lozenge> : null}
-            </span>
+              {decision.impact_level && <Lozenge variant={impactVariant(decision.impact_level)}>{decision.impact_level} impact</Lozenge>}
+            </>
           }
-          subtitle={toPlainExcerpt(decision.description, 220)}
           actions={
             <>
               <Button
@@ -483,17 +470,9 @@ This cannot be undone.`)) {
                 Ask Agent
               </Button>
               <StatusSelect status={decision.status} onChange={handleStatusChange} />
-              <Button
-                appearance="subtle"
-                onClick={handleDelete}
-                title="Remove this decision"
-              >
-                Delete
-              </Button>
             </>
           }
           tabs={<Tabs tabs={tabs} value={tab} onChange={setTab} />}
-          style={{ padding: "0", marginTop: 12, background: "transparent" }}
         />
 
         {/* Drift headline — always visible across tabs to keep moat features front-and-center */}
@@ -514,7 +493,7 @@ This cannot be undone.`)) {
         ) : null}
       </div>
 
-      <div className="di-grid" style={{ padding: "16px 32px 32px" }}>
+      <div className="di-grid memory-grid" style={{ marginTop: 18 }}>
         <section style={{ minWidth: 0 }}>
           {tab === "overview" ? (
             <OverviewTab decision={decision} predictions={predictions} retros={retros} why={why} description={description} />
@@ -554,8 +533,12 @@ This cannot be undone.`)) {
           ) : null}
         </section>
 
-        <aside className="di-side">
+        <aside className="di-side memory-rail" aria-label="Decision context">
           <DetailCard decision={decision} />
+          <details className="memory-article-tools">
+            <summary>Decision actions</summary>
+            <Button appearance="danger" size="sm" onClick={handleDelete}>Delete decision</Button>
+          </details>
         </aside>
       </div>
 
@@ -682,28 +665,9 @@ function OverviewTab({ decision, predictions, retros, why, description }) {
   const informedBy = Array.isArray(decision.informed_by_decisions) ? decision.informed_by_decisions : [];
   return (
     <div className="di-overview">
-      {informedBy.length > 0 ? (
-        <PanelCard title="Informed by" accent="violet">
-          <p className="di-informed-text">
-            This decision was drafted after acknowledging lessons from{" "}
-            <strong>{informedBy.length}</strong> past decision{informedBy.length === 1 ? "" : "s"}:
-          </p>
-          <div className="di-informed-list">
-            {informedBy.map((pid) => (
-              <Link key={pid} to={`/decisions/${pid}`} className="di-informed-chip">
-                <LightBulbIcon />
-                #{pid}
-              </Link>
-            ))}
-          </div>
-        </PanelCard>
-      ) : null}
-      {/* Why comes first, and appears even when it is missing. Description
-          used to lead, and an absent rationale rendered nothing at all - so
-          the field the product exists to hold was the one thing a reader
-          could not tell was missing. */}
       <PanelCard
-        title="Why"
+        title="Rationale"
+        accent="why"
         id="why"
         actions={
           hasWhy && !editingWhy ? (
@@ -754,6 +718,22 @@ function OverviewTab({ decision, predictions, retros, why, description }) {
           </div>
         )}
       </PanelCard>
+      {informedBy.length > 0 ? (
+        <PanelCard title="Informed by" accent="violet">
+          <p className="di-informed-text">
+            This decision was drafted after acknowledging lessons from{" "}
+            <strong>{informedBy.length}</strong> past decision{informedBy.length === 1 ? "" : "s"}:
+          </p>
+          <div className="di-informed-list">
+            {informedBy.map((pid) => (
+              <Link key={pid} to={`/decisions/${pid}`} className="di-informed-chip">
+                <LightBulbIcon />
+                #{pid}
+              </Link>
+            ))}
+          </div>
+        </PanelCard>
+      ) : null}
       <PanelCard
         title="Description"
         actions={
@@ -851,7 +831,7 @@ function PanelCard({ title, children, accent, id, actions }) {
   return (
     <div id={id} className={`di-panel ${accent ? `di-panel--${accent}` : ""}`}>
       <div className="di-panel-head">
-        <p className="di-panel-title">{title}</p>
+        <h2 className="di-panel-title">{title}</h2>
         {actions ? <div className="di-panel-actions">{actions}</div> : null}
       </div>
       <div>{children}</div>
@@ -1420,7 +1400,7 @@ function AddRetrospectiveForm({ onSubmit, onCancel, busy }) {
 function DetailCard({ decision }) {
   return (
     <div className="di-detail">
-      <p className="di-detail-title">Details</p>
+      <h2 className="di-detail-title">Decision details</h2>
       <DetailRow label="Decision maker" value={
         decision.decision_maker ? (
           <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
@@ -1429,12 +1409,12 @@ function DetailCard({ decision }) {
           </span>
         ) : "—"
       } />
-      <DetailRow label="Status" value={<Lozenge variant={statusVariant(decision.status)}>{decision.status?.replace(/_/g, " ")}</Lozenge>} />
-      <DetailRow label="Impact" value={<Lozenge variant={impactVariant(decision.impact_level)}>{decision.impact_level || "—"}</Lozenge>} />
       {decision.confidence_level ? (
         <DetailRow label="Confidence" value={<span>{decision.confidence_level}%</span>} />
       ) : null}
       <DetailRow label="Created" value={formatDate(decision.created_at)} />
+      {decision.project_name && <DetailRow label="Project" value={decision.project_name} />}
+      {decision.conversation_id && <DetailRow label="Discussion" value={<Link to={`/conversations/${decision.conversation_id}`}>Open source</Link>} />}
       {Array.isArray(decision.stakeholders) && decision.stakeholders.length ? (
         <div style={{ marginTop: 12 }}>
           <p className="di-detail-label">Stakeholders</p>

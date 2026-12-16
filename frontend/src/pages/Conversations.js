@@ -1,7 +1,7 @@
+import RecordPageHeader from "../components/RecordPageHeader";
 import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
-  ArrowRightIcon,
   ArrowUturnRightIcon,
   BoltIcon,
   ChatBubbleLeftRightIcon,
@@ -29,7 +29,6 @@ import {
   Button,
   EmptyState,
   Lozenge,
-  PageHeader,
   SectionMessage,
 } from "../components/atlas";
 import { useAgentContextHint } from "../components/AgentDock";
@@ -252,15 +251,15 @@ function categorize(conversations, userId) {
 
 // --- Components ------------------------------------------------------------
 
-function PipelineKPI({ id, title, count, Icon, tone, active, onClick }) {
+function PipelineKPI({ id, title, count, tone, active, onClick }) {
   return (
     <button
       type="button"
       className={`conv-kpi conv-kpi-${tone}${active ? " is-active" : ""}`}
       onClick={onClick}
       data-bucket={id}
+      aria-pressed={active}
     >
-      <span className="conv-kpi-icon"><Icon /></span>
       <span className="conv-kpi-meta">
         <span className="conv-kpi-count">{count}</span>
         <span className="conv-kpi-title">{title}</span>
@@ -278,13 +277,13 @@ function Row({ c, onDelete }) {
   const prNumber = prNumberFrom(c);
   const isClosed = c.is_closed || c.status_label === "resolved";
   return (
-    <Link to={`/conversations/${c.id}`} className="conv-row" data-closed={isClosed ? "1" : "0"}>
+    <article className="conv-row" data-closed={isClosed ? "1" : "0"}>
       <span className="conv-row-type" title={label}>
         <Icon />
       </span>
       <div className="conv-row-main">
         <div className="conv-row-head">
-          <span className="conv-row-title">{c.title || "Untitled"}</span>
+          <Link className="conv-row-title" to={`/conversations/${c.id}`}>{c.title || "Untitled"}</Link>
           {isUrgent ? <Lozenge variant="removed">Urgent</Lozenge> : null}
           {c.emotional_context && c.emotional_context !== "urgent" ? (
             <span className={`conv-mood conv-mood-${c.emotional_context}`}>
@@ -298,21 +297,12 @@ function Row({ c, onDelete }) {
         {summary ? <p className="conv-row-takeaway">{summary.slice(0, 180)}</p> : null}
         <div className="conv-row-meta">
           {captured ? (
-            /* Deliberately shown *instead of* an author. Conversation.author
-               on a captured record is the person who installed the App, not
-               the person who made the argument — printing their name next to
-               someone else's words is worse than printing no name. The real
-               speakers are attributed inside the transcript.
-
-               Nested inside a Link, so the anchor must stop the row from also
-               navigating, or clicking the PR opens the conversation instead. */
             <a
               className="conv-source"
               href={c.source_url || undefined}
               target="_blank"
               rel="noreferrer"
               title={captured.detail}
-              onClick={(e) => e.stopPropagation()}
             >
               <InboxArrowDownIcon />
               {captured.label}
@@ -341,21 +331,16 @@ function Row({ c, onDelete }) {
         </div>
       </div>
       <span className="conv-row-trail">
-        <ArrowRightIcon className="conv-row-go" />
         <button
           type="button"
           className="conv-row-del"
-          aria-label="Delete conversation"
-          onClick={(e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onDelete(c.id);
-          }}
+          aria-label={`Delete ${c.title || "conversation"}`}
+          onClick={() => onDelete(c.id)}
         >
           <TrashIcon />
         </button>
       </span>
-    </Link>
+    </article>
   );
 }
 
@@ -365,7 +350,7 @@ function Bucket({ bucket, items, defaultOpen, onDelete }) {
   const { Icon, tone } = bucket;
   return (
     <section className={`conv-bucket conv-bucket-${tone}`}>
-      <button type="button" className="conv-bucket-head" onClick={() => setOpen((v) => !v)}>
+      <button type="button" className="conv-bucket-head" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         <span className="conv-bucket-marker"><Icon /></span>
         <span className="conv-bucket-titles">
           <span className="conv-bucket-title">{bucket.title}</span>
@@ -475,11 +460,11 @@ export default function Conversations() {
   const hasAnything = filtered.length > 0;
 
   return (
-    <div className="conv-page" style={{ padding: "0 var(--page-x) 32px" }}>
-      <PageHeader
+    <div className="memory-page memory-page--conversations conv-page">
+      <RecordPageHeader
         breadcrumb={[{ label: "Knoledgr", to: "/" }, { label: "Conversations" }]}
         title="Conversations"
-        subtitle="The team's open loops — questions, proposals, and updates on the path to decisions."
+        subtitle="Questions, proposals, and updates from your workspace."
         actions={
           <Button
             appearance="primary"
@@ -489,7 +474,6 @@ export default function Conversations() {
             New conversation
           </Button>
         }
-        style={{ padding: "24px 0 0", background: "transparent" }}
       />
 
       <div className="conv-toolbar">
@@ -506,7 +490,7 @@ export default function Conversations() {
         </div>
         {activeBucket ? (
           <button type="button" className="conv-clear" onClick={() => setActiveBucket(null)}>
-            Show pipeline
+            Show all groups
           </button>
         ) : null}
       </div>
@@ -559,7 +543,7 @@ export default function Conversations() {
         </EmptyState>
       ) : (
         <>
-          <div className="conv-kpis">
+          <div className="conv-kpis" role="group" aria-label="Conversation groups">
             {kpis.map((k) => (
               <PipelineKPI
                 key={k.id}

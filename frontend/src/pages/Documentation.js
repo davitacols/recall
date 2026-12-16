@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
 import { MagnifyingGlassIcon, ArrowRightIcon, ArrowLeftIcon } from "@heroicons/react/24/outline";
 import BrandLogo from "../components/BrandLogo";
 import {
@@ -7,9 +7,8 @@ import {
   DOCUMENTATION_PAGES,
   findDocumentationPageBySlug,
 } from "../content/documentationPages";
+import { DOCS_DESCRIPTION } from "../content/seo.mjs";
 import "./Documentation.css";
-
-const DEFAULT_SLUG = "getting-started/overview";
 
 function docsSlugFromPathname(pathname) {
   if (pathname === "/docs" || pathname === "/docs/") return "";
@@ -68,14 +67,12 @@ function searchMatch(page, needle) {
 
 export default function Documentation() {
   const location = useLocation();
-  const navigate = useNavigate();
   const [query, setQuery] = useState("");
 
   const currentSlug = docsSlugFromPathname(location.pathname);
   const isDocsHome = currentSlug === "";
-  const activePage =
-    findDocumentationPageBySlug(currentSlug) || findDocumentationPageBySlug(DEFAULT_SLUG);
-  const showingFallback = Boolean(currentSlug && !findDocumentationPageBySlug(currentSlug));
+  const activePage = findDocumentationPageBySlug(currentSlug);
+  const pageNotFound = !isDocsHome && !activePage;
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "auto" });
@@ -92,24 +89,22 @@ export default function Documentation() {
       .filter((group) => group.pages.length > 0);
   }, [query]);
 
-  const currentIndex = DOCUMENTATION_PAGES.findIndex((page) => page.slug === activePage.slug);
+  const currentIndex = DOCUMENTATION_PAGES.findIndex((page) => page.slug === activePage?.slug);
   const previousPage = currentIndex > 0 ? DOCUMENTATION_PAGES[currentIndex - 1] : null;
   const nextPage =
     currentIndex >= 0 && currentIndex < DOCUMENTATION_PAGES.length - 1
       ? DOCUMENTATION_PAGES[currentIndex + 1]
       : null;
   const relatedPages = DOCUMENTATION_PAGES.filter(
-    (page) => page.groupId === activePage.groupId && page.slug !== activePage.slug
+    (page) => page.groupId === activePage?.groupId && page.slug !== activePage?.slug
   ).slice(0, 4);
 
   const onPageItems = [
-    ...(activePage.workflow ? [{ id: "workflow", label: activePage.workflow.title || "Workflow" }] : []),
-    ...(activePage.visual ? [{ id: "surface-map", label: activePage.visual.title || "Surface map" }] : []),
-    ...((activePage.sections || []).map((section) => ({ id: sectionId(section.heading), label: section.heading }))),
-    ...((activePage.examples || []).length ? [{ id: "api-examples", label: activePage.examplesTitle || "API examples" }] : []),
+    ...(activePage?.workflow ? [{ id: "workflow", label: activePage?.workflow.title || "Workflow" }] : []),
+    ...(activePage?.visual ? [{ id: "surface-map", label: activePage?.visual.title || "Surface map" }] : []),
+    ...((activePage?.sections || []).map((section) => ({ id: sectionId(section.heading), label: section.heading }))),
+    ...((activePage?.examples || []).length ? [{ id: "api-examples", label: activePage?.examplesTitle || "API examples" }] : []),
   ];
-
-  const goToPage = (slug) => navigate(slug ? `/docs/${slug}` : "/docs");
 
   return (
     <div className="doc-shell">
@@ -149,16 +144,13 @@ export default function Documentation() {
                 <h3 className="doc-nav-group-title">{group.title}</h3>
                 <ul className="doc-nav-list">
                   {group.pages.map((page) => {
-                    const active = page.slug === activePage.slug;
+                    const active = page.slug === activePage?.slug;
                     return (
                       <li key={page.slug}>
-                        <button
-                          type="button"
-                          className={`doc-nav-link${active ? " is-active" : ""}`}
-                          onClick={() => goToPage(page.slug)}
-                        >
+                        <Link className={`doc-nav-link${active ? " is-active" : ""}`} to={`/docs/${page.slug}`}
+                          aria-current={active ? "page" : undefined}>
                           {page.title}
-                        </button>
+                        </Link>
                       </li>
                     );
                   })}
@@ -172,45 +164,42 @@ export default function Documentation() {
         <article className="doc-content">
           <div className="doc-breadcrumb">
             <Link to="/docs">Docs</Link>
-            <span className="doc-breadcrumb-sep">/</span>
-            <span>{activePage.groupTitle}</span>
-            <span className="doc-breadcrumb-sep">/</span>
-            <span>{activePage.title}</span>
+            {activePage && <>
+              <span className="doc-breadcrumb-sep">/</span>
+              <span>{activePage.groupTitle}</span>
+              <span className="doc-breadcrumb-sep">/</span>
+              <span>{activePage.title}</span>
+            </>}
           </div>
 
-          <h1 className="doc-page-title">{activePage.title}</h1>
-          {activePage.summary ? <p className="doc-page-summary">{activePage.summary}</p> : null}
-
-          <div className="doc-page-meta">
-            {activePage.readTime ? <span><strong>Read time:</strong> {activePage.readTime}</span> : null}
-            {activePage.audience ? <span><strong>For:</strong> {activePage.audience}</span> : null}
-          </div>
-
-          {(activePage.routes || []).length ? (
+          <h1 className="doc-page-title">
+            {isDocsHome ? "Knoledgr documentation" : pageNotFound ? "Documentation page not found" : activePage?.title}
+          </h1>
+          {isDocsHome && <p className="doc-page-summary">{DOCS_DESCRIPTION}</p>}
+          {activePage?.summary && <p className="doc-page-summary">{activePage.summary}</p>}
+          {activePage && (
+            <div className="doc-page-meta">
+              {activePage.readTime && <span><strong>Read time:</strong> {activePage.readTime}</span>}
+              {activePage.audience && <span><strong>For:</strong> {activePage.audience}</span>}
+            </div>
+          )}
+          {activePage?.routes?.length > 0 && (
             <div className="doc-routes">
-              {activePage.routes.map((route) => (
-                <span key={route} className="doc-route">{route}</span>
-              ))}
+              {activePage.routes.map((route) => <span key={route} className="doc-route">{route}</span>)}
             </div>
-          ) : null}
+          )}
+          {pageNotFound && <p className="doc-fallback"><Link to="/docs">Browse the documentation</Link> to find the current guide.</p>}
+          {isDocsHome && <DocsHome groups={filteredGroups} />}
 
-          {showingFallback ? (
-            <div className="doc-fallback">
-              That docs page was not found, so Knoledgr is showing the overview page instead.
-            </div>
-          ) : null}
-
-          {isDocsHome ? <DocsHome onSelect={goToPage} /> : null}
-
-          {activePage.workflow ? (
+          {activePage?.workflow ? (
             <section id="workflow" className="doc-callout">
-              <p className="doc-callout-eyebrow">{activePage.workflow.eyebrow || "Workflow"}</p>
-              <h2 className="doc-callout-title">{activePage.workflow.title}</h2>
-              {activePage.workflow.description ? (
-                <p className="doc-callout-sub">{activePage.workflow.description}</p>
+              <p className="doc-callout-eyebrow">{activePage?.workflow.eyebrow || "Workflow"}</p>
+              <h2 className="doc-callout-title">{activePage?.workflow.title}</h2>
+              {activePage?.workflow.description ? (
+                <p className="doc-callout-sub">{activePage?.workflow.description}</p>
               ) : null}
               <div className="doc-card-grid">
-                {activePage.workflow.steps.map((step, index) => (
+                {activePage?.workflow.steps.map((step, index) => (
                   <article key={`${step.title}-${index}`} className="doc-card">
                     <p className="doc-card-step">Step {index + 1}</p>
                     <p className="doc-card-title">{step.title}</p>
@@ -221,15 +210,15 @@ export default function Documentation() {
             </section>
           ) : null}
 
-          {activePage.visual ? (
+          {activePage?.visual ? (
             <section id="surface-map" className="doc-callout">
-              <p className="doc-callout-eyebrow">{activePage.visual.eyebrow || "Surface map"}</p>
-              <h2 className="doc-callout-title">{activePage.visual.title}</h2>
-              {activePage.visual.caption ? (
-                <p className="doc-callout-sub">{activePage.visual.caption}</p>
+              <p className="doc-callout-eyebrow">{activePage?.visual.eyebrow || "Surface map"}</p>
+              <h2 className="doc-callout-title">{activePage?.visual.title}</h2>
+              {activePage?.visual.caption ? (
+                <p className="doc-callout-sub">{activePage?.visual.caption}</p>
               ) : null}
               <div className="doc-card-grid">
-                {activePage.visual.panels.map((panel) => (
+                {activePage?.visual.panels.map((panel) => (
                   <article key={panel.title} className={`doc-card${panel.emphasis ? " is-emphasis" : ""}`}>
                     <p className="doc-card-step">{panel.title}</p>
                     <p className="doc-card-value">{panel.value}</p>
@@ -241,7 +230,7 @@ export default function Documentation() {
           ) : null}
 
           <div className="doc-prose">
-            {(activePage.sections || []).map((section) => (
+            {(activePage?.sections || []).map((section) => (
               <section key={section.heading} id={sectionId(section.heading)}>
                 <h2>{section.heading}</h2>
                 {(section.paragraphs || []).map((paragraph, idx) => (
@@ -258,17 +247,17 @@ export default function Documentation() {
             ))}
           </div>
 
-          {(activePage.examples || []).length ? (
+          {(activePage?.examples || []).length ? (
             <section id="api-examples" className="doc-callout" style={{ marginTop: 48 }}>
-              <p className="doc-callout-eyebrow">{activePage.examplesEyebrow || "API examples"}</p>
+              <p className="doc-callout-eyebrow">{activePage?.examplesEyebrow || "API examples"}</p>
               <h2 className="doc-callout-title">
-                {activePage.examplesTitle || "Implementation examples"}
+                {activePage?.examplesTitle || "Implementation examples"}
               </h2>
-              {activePage.examplesDescription ? (
-                <p className="doc-callout-sub">{activePage.examplesDescription}</p>
+              {activePage?.examplesDescription ? (
+                <p className="doc-callout-sub">{activePage?.examplesDescription}</p>
               ) : null}
               <div className="doc-examples">
-                {activePage.examples.map((example) => (
+                {activePage?.examples.map((example) => (
                   <article
                     key={`${example.method}-${example.endpoint}-${example.title}`}
                     className="doc-example"
@@ -306,16 +295,16 @@ export default function Documentation() {
           {(previousPage || nextPage) ? (
             <div className="doc-prevnext">
               {previousPage ? (
-                <button type="button" className="doc-prevnext-btn" onClick={() => goToPage(previousPage.slug)}>
+                <Link className="doc-prevnext-btn" to={`/docs/${previousPage.slug}`}>
                   <span className="doc-prevnext-eyebrow"><ArrowLeftIcon style={{ width: 12, height: 12, verticalAlign: "middle", marginRight: 4 }} />Previous</span>
                   <span className="doc-prevnext-title">{previousPage.title}</span>
-                </button>
+                </Link>
               ) : <div />}
               {nextPage ? (
-                <button type="button" className="doc-prevnext-btn is-next" onClick={() => goToPage(nextPage.slug)}>
+                <Link className="doc-prevnext-btn is-next" to={`/docs/${nextPage.slug}`}>
                   <span className="doc-prevnext-eyebrow">Next<ArrowRightIcon style={{ width: 12, height: 12, verticalAlign: "middle", marginLeft: 4 }} /></span>
                   <span className="doc-prevnext-title">{nextPage.title}</span>
-                </button>
+                </Link>
               ) : null}
             </div>
           ) : null}
@@ -342,14 +331,10 @@ export default function Documentation() {
               <ul className="doc-related-list">
                 {relatedPages.map((page) => (
                   <li key={page.slug}>
-                    <button
-                      type="button"
-                      className="doc-related-link"
-                      onClick={() => goToPage(page.slug)}
-                    >
+                    <Link className="doc-related-link" to={`/docs/${page.slug}`}>
                       <span className="doc-related-title">{page.title}</span>
                       {page.readTime ? <span className="doc-related-read">{page.readTime}</span> : null}
-                    </button>
+                    </Link>
                   </li>
                 ))}
               </ul>
@@ -361,23 +346,18 @@ export default function Documentation() {
   );
 }
 
-function DocsHome({ onSelect }) {
+function DocsHome({ groups }) {
   return (
     <div className="doc-home">
-      {DOCUMENTATION_GROUPS.map((group) => (
+      {groups.map((group) => (
         <section key={group.id}>
           <h2 className="doc-home-group-title">{group.title}</h2>
           <div className="doc-home-grid">
             {group.pages.map((page) => (
-              <button
-                key={page.slug}
-                type="button"
-                className="doc-home-card"
-                onClick={() => onSelect(page.slug)}
-              >
+              <Link key={page.slug} className="doc-home-card" to={`/docs/${page.slug}`}>
                 <span className="doc-home-card-title">{page.title}</span>
                 <span className="doc-home-card-summary">{page.summary}</span>
-              </button>
+              </Link>
             ))}
           </div>
         </section>

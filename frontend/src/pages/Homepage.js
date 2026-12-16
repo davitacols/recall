@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
+import { FEATURED_GUIDES } from "../content/engineeringGuides.mjs";
+import { HOME_ACCENT, HOME_DESCRIPTION, HOME_HEADING } from "../content/seo.mjs";
 import { motion, useReducedMotion } from "framer-motion";
 import {
   ArrowLongRightIcon,
@@ -343,14 +345,12 @@ export default function Homepage() {
                 </Link>
               </motion.div>
               <motion.h1 variants={rise(reduceMotion)}>
-                Great teams remember
+                {HOME_HEADING}
                 <br />
-                <span className="hp-hero-accent">why.</span>
+                <span className="hp-hero-accent">{HOME_ACCENT}</span>
               </motion.h1>
               <motion.p className="hp-hero-sub" variants={rise(reduceMotion)}>
-                The reasoning. The tradeoffs. The lessons that made you better.
-                Keep them connected to the work, so your next decision starts
-                with everything your team already knows.
+                {HOME_DESCRIPTION}
               </motion.p>
               <motion.div className="hp-actions" variants={rise(reduceMotion)}>
                 <Link to={appEntryHref} className="hp-button hp-button-primary hp-button-large">
@@ -552,11 +552,11 @@ export default function Homepage() {
           </div>
 
           <nav className="hp-footer-index" aria-label="Product links">
-            <span className="hp-footer-label">Explore / 04</span>
-            <Link to={tryLink("/decisions")}><span>01</span> Decisions <ArrowUpRightIcon aria-hidden="true" /></Link>
-            <Link to={tryLink("/integrations/github")}><span>02</span> GitHub <ArrowUpRightIcon aria-hidden="true" /></Link>
-            <Link to={tryLink("/ask")}><span>03</span> Ask Recall <ArrowUpRightIcon aria-hidden="true" /></Link>
-            <Link to="/docs"><span>04</span> Docs <ArrowUpRightIcon aria-hidden="true" /></Link>
+            <span className="hp-footer-label">Engineering guides</span>
+            {FEATURED_GUIDES.map(({ slug, label }) => (
+              <Link key={slug} to={`/docs/${slug}`}>{label} <ArrowUpRightIcon aria-hidden="true" /></Link>
+            ))}
+            <Link to="/docs">All documentation <ArrowUpRightIcon aria-hidden="true" /></Link>
           </nav>
 
           <div className="hp-footer-status">
@@ -566,7 +566,6 @@ export default function Homepage() {
             <div className="hp-footer-reference-links">
               <Link to="/feedback">Feedback</Link>
               <Link to="/partners">Partners</Link>
-              <Link to="/github-data-handling">GitHub data</Link>
               <Link to="/security-annex">Security</Link>
             </div>
           </div>

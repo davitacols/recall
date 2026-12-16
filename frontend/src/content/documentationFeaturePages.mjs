@@ -1,4 +1,4 @@
-export const DOCUMENTATION_FEATURE_GROUPS = [
+const DOCUMENTATION_FEATURE_GROUPS = [
   {
     id: "workspace-features",
     title: "Workspace Features",
@@ -933,3 +933,5 @@ export const DOCUMENTATION_FEATURE_GROUPS = [
     ],
   },
 ];
+
+export { DOCUMENTATION_FEATURE_GROUPS };

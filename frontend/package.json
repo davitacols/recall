@@ -33,7 +33,7 @@
 	"scripts": {
 		"start": "react-scripts start",
 		"build": "node scripts/run-build.js",
-		"build:seo-snapshots": "node scripts/generate-seo-snapshots.js",
+		"build:seo-snapshots": "node scripts/generate-seo-snapshots.mjs",
 		"test": "react-scripts test",
 		"eject": "react-scripts eject"
 	},

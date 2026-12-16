@@ -1,5 +1,11 @@
 import api from "./api";
 
+export const NOTIFICATIONS_CHANGED = "notifications-changed";
+
+export function notifyInboxChanged() {
+  window.dispatchEvent(new Event(NOTIFICATIONS_CHANGED));
+}
+
 export function normalizeNotification(item) {
   if (!item) return null;
   return {
@@ -31,12 +37,15 @@ export async function listNotifications() {
 
 export async function markNotificationRead(notificationId) {
   await api.post(`/api/notifications/${notificationId}/read/`);
+  notifyInboxChanged();
 }
 
 export async function markAllNotificationsRead() {
   await api.post("/api/notifications/read-all/");
+  notifyInboxChanged();
 }
 
 export async function deleteNotification(notificationId) {
   await api.delete(`/api/notifications/${notificationId}/delete/`);
+  notifyInboxChanged();
 }

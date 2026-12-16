@@ -339,11 +339,15 @@ This cannot be undone.`)) {
   const handleStatusChange = async (next) => {
     if (!decision || decision.status === next) return;
     try {
-      await api.put(`/api/decisions/${id}/`, { status: next });
+      if (next === "approved" || next === "implemented") {
+        await api.post(`/api/decisions/${id}/${next === "approved" ? "approve" : "implement"}/`);
+      } else {
+        await api.put(`/api/decisions/${id}/`, { status: next });
+      }
       toast.success?.(`Status updated to ${next.replace(/_/g, " ")}`);
       await fetchDecision();
     } catch (err) {
-      toast.error?.(err?.response?.data?.detail || "Could not update status");
+      toast.error?.(err?.response?.data?.detail || err?.response?.data?.error || "Could not update status");
     }
   };
 

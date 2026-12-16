@@ -14,6 +14,8 @@ from apps.organizations.models import User
 
 
 def _notification_allowed_for_user(notification, user):
+    if notification.notification_type == 'workspace_activity':
+        return user.workspace_activity_notifications
     if notification.notification_type == 'mention' and not getattr(user, 'mention_notifications', True):
         return False
     if notification.notification_type == 'reply' and not getattr(user, 'reply_notifications', True):
@@ -35,14 +37,14 @@ def send_notification_email(notification_id):
         notification = Notification.objects.get(id=notification_id)
         user = notification.user
 
-        if not user.email:
+        if not user.is_active or not user.email:
             return
         
         # Check if user has email notifications enabled
         if not user.email_notifications:
             return
 
-        digest_frequency = getattr(user, 'digest_frequency', 'daily')
+        digest_frequency = user.digest_frequency
         if digest_frequency == 'never':
             return
 
@@ -53,7 +55,7 @@ def send_notification_email(notification_id):
         if not _notification_allowed_for_user(notification, user):
             return
 
-        send_notification_email_via_resend(user, notification)
+        return send_notification_email_via_resend(user, notification)
     except Notification.DoesNotExist:
         pass
     except Exception as e:
@@ -67,7 +69,7 @@ def send_notification_digest(user_id, frequency='daily'):
     except User.DoesNotExist:
         return
 
-    if not user.email or not getattr(user, 'email_notifications', True):
+    if not user.is_active or not user.email or not user.email_notifications:
         return
 
     digest_frequency = getattr(user, 'digest_frequency', 'daily')

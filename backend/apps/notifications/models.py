@@ -18,6 +18,7 @@ class Notification(models.Model):
         ('capture', 'Captured'),
         ('message', 'Message'),
         ('system', 'System'),
+        ('workspace_activity', 'Workspace activity'),
     ]
     
     user = models.ForeignKey(User, on_delete=models.CASCADE, related_name='notifications')

@@ -1,4 +1,4 @@
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.response import Response
 from rest_framework.permissions import IsAuthenticated
@@ -184,29 +184,29 @@ def notification_settings(request):
             'task_notifications': getattr(user, 'task_notifications', True),
             'goal_notifications': getattr(user, 'goal_notifications', True),
             'meeting_notifications': getattr(user, 'meeting_notifications', True),
-            'digest_frequency': getattr(user, 'digest_frequency', 'daily'),
+            'workspace_activity_notifications': user.workspace_activity_notifications,
+            'digest_frequency': user.digest_frequency,
             'marketing_opt_in': getattr(user, 'marketing_opt_in', False),
             'experience_mode': getattr(user, 'experience_mode', 'standard'),
         })
     
     elif request.method == 'PUT':
-        if 'email_notifications' in request.data:
-            user.email_notifications = request.data['email_notifications']
-        if 'mention_notifications' in request.data:
-            user.mention_notifications = request.data['mention_notifications']
-        if 'reply_notifications' in request.data:
-            user.reply_notifications = request.data['reply_notifications']
-        if 'decision_notifications' in request.data:
-            user.decision_notifications = request.data['decision_notifications']
-        if 'task_notifications' in request.data:
-            user.task_notifications = request.data['task_notifications']
-        if 'goal_notifications' in request.data:
-            user.goal_notifications = request.data['goal_notifications']
-        if 'meeting_notifications' in request.data:
-            user.meeting_notifications = request.data['meeting_notifications']
+        update_fields = []
+        for field in (
+            'email_notifications', 'mention_notifications', 'reply_notifications',
+            'decision_notifications', 'task_notifications', 'goal_notifications',
+            'meeting_notifications', 'workspace_activity_notifications',
+        ):
+            if field in request.data:
+                setattr(user, field, serializers.BooleanField().run_validation(request.data[field]))
+                update_fields.append(field)
         if 'digest_frequency' in request.data:
-            user.digest_frequency = request.data['digest_frequency']
+            user.digest_frequency = serializers.ChoiceField(
+                choices=User._meta.get_field('digest_frequency').choices,
+            ).run_validation(request.data['digest_frequency'])
+            update_fields.append('digest_frequency')
         if 'marketing_opt_in' in request.data:
+            update_fields.extend(('marketing_opt_in', 'marketing_opt_in_at', 'marketing_unsubscribed_at'))
             wants_marketing = bool(request.data['marketing_opt_in'])
             if wants_marketing:
                 user.marketing_opt_in = True
@@ -221,9 +221,11 @@ def notification_settings(request):
             if requested_mode not in {'simple', 'standard', 'advanced'}:
                 return Response({'error': 'experience_mode must be simple, standard, or advanced'}, status=status.HTTP_400_BAD_REQUEST)
             user.experience_mode = requested_mode
+            update_fields.append('experience_mode')
         
-        user.save()
-        
+        if update_fields:
+            user.save(update_fields=update_fields)
+
         return Response({'message': 'Notification settings updated'})
 
 @api_view(['GET'])

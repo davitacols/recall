@@ -16,6 +16,10 @@ class ContextManager:
     """Manages context for conversations with decisions and knowledge"""
     
     CACHE_TTL = 3600  # 1 hour
+
+    @staticmethod
+    def invalidate_conversation_context(conversation_id, org_id):
+        cache.delete(f"conv_context:{conversation_id}:{org_id}")
     
     @staticmethod
     def get_conversation_context(conversation_id, org_id):

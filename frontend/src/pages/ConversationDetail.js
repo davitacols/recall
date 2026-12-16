@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Dialog } from "@headlessui/react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowDownTrayIcon,
   ArrowLeftIcon,
@@ -21,7 +21,6 @@ import {
   TrashIcon,
 } from "@heroicons/react/24/outline";
 import { StarIcon as StarSolidIcon } from "@heroicons/react/24/solid";
-import { useTheme } from "../utils/ThemeAndAccessibility";
 import { useToast } from "../components/Toast";
 import { Avatar } from "../components/atlas";
 import api from "../services/api";
@@ -59,6 +58,7 @@ function typeMeta(postType) {
 function ReplyItem({ reply, depth = 0, onEdit, onDelete, currentUserId }) {
   const [isEditing, setIsEditing] = useState(false);
   const [editContent, setEditContent] = useState(reply.content);
+  const [saving, setSaving] = useState(false);
 
   const authorName = typeof reply.author === "string" ? reply.author : reply.author?.username || "Unknown";
   const avatarUrl = getAvatarUrl(reply.author?.avatar || reply.author_avatar);
@@ -66,12 +66,17 @@ function ReplyItem({ reply, depth = 0, onEdit, onDelete, currentUserId }) {
   const isOwner = Number(reply.author?.id || reply.author_id) === Number(currentUserId);
 
   const save = async () => {
-    await onEdit(reply.id, editContent);
-    setIsEditing(false);
+    if (saving || !editContent.trim()) return;
+    setSaving(true);
+    try {
+      if (await onEdit(reply.id, editContent)) setIsEditing(false);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
-    <div className="cd-reply">
+    <div id={`reply-${reply.id}`} className="cd-reply record-notification-target">
       <div className="cd-reply-inner">
         <div className="cd-reply-head">
           <div className="cd-reply-author">
@@ -97,6 +102,7 @@ function ReplyItem({ reply, depth = 0, onEdit, onDelete, currentUserId }) {
           <>
             <RecordTextEditor
               label="Reply"
+              inputComponent={MentionTagInput}
               className="cd-edit-area"
               style={{ minHeight: 90 }}
               value={editContent}
@@ -104,7 +110,9 @@ function ReplyItem({ reply, depth = 0, onEdit, onDelete, currentUserId }) {
               rows={3}
             />
             <div className="cd-edit-actions">
-              <button type="button" className="cd-btn cd-btn-primary" onClick={save}>Save</button>
+              <button type="button" className="cd-btn cd-btn-primary" disabled={saving || !editContent.trim()} onClick={save}>
+                {saving ? "Saving…" : "Save"}
+              </button>
             </div>
           </>
         ) : (
@@ -135,7 +143,7 @@ function ReplyItem({ reply, depth = 0, onEdit, onDelete, currentUserId }) {
 export default function ConversationDetail() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { darkMode } = useTheme();
+  const { hash } = useLocation();
   const { addToast } = useToast();
 
   const [conversation, setConversation] = useState(null);
@@ -145,6 +153,11 @@ export default function ConversationDetail() {
   const [resolutionError, setResolutionError] = useState("");
   const [contextRefresh, setContextRefresh] = useState(0);
   const [replies, setReplies] = useState([]);
+  useEffect(() => {
+    if (!/^#reply-\d+$/.test(hash) || !replies.length) return;
+    const frame = requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" }));
+    return () => cancelAnimationFrame(frame);
+  }, [hash, replies]);
 
   // Frame the agent dock around this conversation thread.
   useAgentContextHint(
@@ -237,14 +250,14 @@ export default function ConversationDetail() {
 
   const handleSubmitReply = async (e) => {
     e.preventDefault();
-    if (!newReply.trim()) return;
+    if (submitting || !newReply.trim()) return;
     setSubmitting(true);
     try {
       await api.post(`/api/recall/conversations/${id}/replies/`, { content: newReply });
       setNewReply("");
       fetchReplies();
     } catch (err) {
-      console.error("Failed to submit reply:", err);
+      addToast(err.response?.data?.content?.[0] || "Could not post your reply. Try again.", "error");
     } finally {
       setSubmitting(false);
     }
@@ -254,8 +267,10 @@ export default function ConversationDetail() {
     try {
       await api.put(`/api/conversations/replies/${replyId}/`, { content });
       fetchReplies();
+      return true;
     } catch (e) {
-      console.error("Failed to update reply:", e);
+      addToast(e.response?.data?.content?.[0] || "Could not save your reply. Try again.", "error");
+      return false;
     }
   };
 
@@ -615,7 +630,7 @@ export default function ConversationDetail() {
           {/* Original post */}
           <section className="cd-card memory-reader">
             {isEditingPost ? (
-              <RecordTextEditor label="Conversation body" className="cd-edit-area" value={editContent} onChange={(e) => setEditContent(e.target.value)} rows={10} />
+              <RecordTextEditor label="Conversation body" inputComponent={MentionTagInput} className="cd-edit-area" value={editContent} onChange={(e) => setEditContent(e.target.value)} rows={10} />
             ) : (
               <div className="cd-content">
                 <RichText record content={conversation.content} />
@@ -667,9 +682,8 @@ export default function ConversationDetail() {
                   inputComponent={MentionTagInput}
                   value={newReply}
                   onChange={(e) => setNewReply(e.target.value)}
-                  placeholder="Share your thoughts…"
+                  placeholder="Share your thoughts. Type @ to mention someone."
                   rows={4}
-                  darkMode={darkMode}
                 />
                 <div className="cd-edit-actions">
                   <button type="submit" className="cd-btn cd-btn-primary" disabled={submitting || !newReply.trim()}>

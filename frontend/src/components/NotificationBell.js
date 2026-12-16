@@ -8,6 +8,8 @@ import {
   markAllNotificationsRead,
   markNotificationRead,
   normalizeNotification,
+  NOTIFICATIONS_CHANGED,
+  notifyInboxChanged,
 } from "../services/notifications";
 
 const POLL_MS = 45000; // slow REST fallback; the WebSocket delivers in real time
@@ -35,12 +37,17 @@ export default function NotificationBell() {
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(true);
   const rootRef = useRef(null);
+  const requestVersion = useRef(0);
+  const liveEvents = useRef(new Set());
 
   const fetchNotifications = useCallback(async () => {
+    const version = ++requestVersion.current;
     try {
       const { notifications, unreadCount } = await listNotifications();
-      setItems(notifications);
-      setUnread(unreadCount);
+      if (version === requestVersion.current) {
+        setItems(notifications);
+        setUnread(unreadCount);
+      }
     } catch (_) {
       // keep last good state on transient failures
     } finally {
@@ -56,18 +63,25 @@ export default function NotificationBell() {
     }, POLL_MS);
     const onFocus = () => fetchNotifications();
     window.addEventListener("focus", onFocus);
-    return () => { clearInterval(id); window.removeEventListener("focus", onFocus); };
+    window.addEventListener(NOTIFICATIONS_CHANGED, fetchNotifications);
+    return () => {
+      requestVersion.current++;
+      clearInterval(id);
+      window.removeEventListener("focus", onFocus);
+      window.removeEventListener(NOTIFICATIONS_CHANGED, fetchNotifications);
+    };
   }, [fetchNotifications]);
 
   // Real-time delivery over the notifications WebSocket.
   const handleIncoming = useCallback((payload) => {
     const incoming = normalizeNotification(payload);
-    if (!incoming) return;
-    setItems((prev) => [incoming, ...prev.filter((n) => n.id !== incoming.id)].slice(0, 50));
-    if (!incoming.is_read) setUnread((u) => u + 1);
-    if (addToast) addToast(incoming.title || incoming.message || "New notification", "info");
+    if (!incoming || liveEvents.current.has(incoming.id)) return;
+    liveEvents.current.add(incoming.id);
+    if (liveEvents.current.size > 100) liveEvents.current.delete(liveEvents.current.values().next().value);
+    notifyInboxChanged();
+    if (!incoming.is_read) addToast?.(incoming.title, "info");
   }, [addToast]);
-  useNotifications(handleIncoming);
+  useNotifications(handleIncoming, notifyInboxChanged);
 
   // Refresh when opened.
   useEffect(() => { if (open) fetchNotifications(); }, [open, fetchNotifications]);
@@ -83,16 +97,18 @@ export default function NotificationBell() {
   }, [open]);
 
   const markRead = async (id) => {
+    requestVersion.current++;
     setItems((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)));
     setUnread((u) => Math.max(0, u - 1));
-    try { await markNotificationRead(id); } catch (_) {}
+    try { await markNotificationRead(id); } catch { fetchNotifications(); }
   };
 
   const markAll = async () => {
     if (!unread) return;
+    requestVersion.current++;
     setItems((prev) => prev.map((n) => ({ ...n, is_read: true })));
     setUnread(0);
-    try { await markAllNotificationsRead(); } catch (_) {}
+    try { await markAllNotificationsRead(); } catch { fetchNotifications(); }
   };
 
   const onItem = (n) => {

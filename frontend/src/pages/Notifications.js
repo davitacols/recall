@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { Link } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
   ArrowUturnLeftIcon,
   AtSymbolIcon,
@@ -8,6 +8,7 @@ import {
   CalendarIcon,
   CheckCircleIcon,
   CheckIcon,
+  Cog6ToothIcon,
   ChatBubbleLeftIcon,
   ClockIcon,
   InboxArrowDownIcon,
@@ -31,6 +32,7 @@ import {
   listNotifications,
   markAllNotificationsRead,
   markNotificationRead,
+  NOTIFICATIONS_CHANGED,
 } from "../services/notifications";
 
 // The backend's notification_type values, verbatim. Every one of these is a
@@ -60,6 +62,7 @@ const NOTIFICATION_TYPES = {
   badge:          { Icon: TrophyIcon,               group: "activity" },
   automation:     { Icon: BoltIcon,                 group: "activity" },
   system:         { Icon: BellIcon,                 group: "activity" },
+  workspace_activity: { Icon: BoltIcon,             group: "activity" },
 };
 
 const FALLBACK_TYPE = { Icon: BellIcon, group: "activity" };
@@ -114,20 +117,38 @@ function dayLabel(ts) {
 
 
 export default function Notifications() {
+  const navigate = useNavigate();
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("all");
+  const [unread, setUnread] = useState(0);
 
   useEffect(() => {
-    let mounted = true;
-    listNotifications()
-      .then((data) => {
-        if (mounted) setItems(data.notifications);
-      })
-      .catch((err) => mounted && setError(err?.message || "Failed to load notifications"))
-      .finally(() => mounted && setLoading(false));
-    return () => { mounted = false; };
+    let version = 0;
+    const refresh = async () => {
+      const request = ++version;
+      try {
+        const { notifications, unreadCount } = await listNotifications();
+        if (request === version) {
+          setItems(notifications);
+          setUnread(unreadCount);
+          setError("");
+        }
+      } catch {
+        if (request === version) setError("Failed to load notifications");
+      } finally {
+        if (request === version) setLoading(false);
+      }
+    };
+    refresh();
+    window.addEventListener(NOTIFICATIONS_CHANGED, refresh);
+    window.addEventListener("focus", refresh);
+    return () => {
+      version++;
+      window.removeEventListener(NOTIFICATIONS_CHANGED, refresh);
+      window.removeEventListener("focus", refresh);
+    };
   }, []);
 
   const visible = useMemo(() => {
@@ -149,29 +170,28 @@ export default function Notifications() {
     return Array.from(groups.entries()).sort((a, b) => b[0] - a[0]);
   }, [visible]);
 
-  const unread = items.filter((n) => !n.is_read).length;
-
   const handleMarkAll = async () => {
     try {
       await markAllNotificationsRead();
-      setItems((prev) => prev.map((n) => ({ ...n, is_read: true })));
     } catch (err) {
       setError(err?.message || "Failed to mark all as read");
     }
   };
 
   const handleRead = async (id) => {
-    setItems((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)));
     try {
       await markNotificationRead(id);
-    } catch (_) {}
+    } catch {
+      setError("Failed to mark the notification as read");
+    }
   };
 
   const handleDelete = async (id) => {
-    setItems((prev) => prev.filter((n) => n.id !== id));
     try {
       await deleteNotification(id);
-    } catch (_) {}
+    } catch {
+      setError("Failed to delete the notification");
+    }
   };
 
   const tabs = TABS.map((t) => ({
@@ -194,11 +214,17 @@ export default function Notifications() {
         title="Notifications"
         subtitle={unread ? `${unread} unread` : "You're all caught up."}
         actions={
-          unread > 0 ? (
-            <Button appearance="subtle" iconBefore={<CheckIcon style={{ width: 14, height: 14 }} />} onClick={handleMarkAll}>
-              Mark all as read
+          <>
+            <Button appearance="subtle" iconBefore={<Cog6ToothIcon style={{ width: 14, height: 14 }} />}
+              onClick={() => navigate("/notification-settings")}>
+              Settings
             </Button>
-          ) : null
+            {unread > 0 && (
+              <Button appearance="subtle" iconBefore={<CheckIcon style={{ width: 14, height: 14 }} />} onClick={handleMarkAll}>
+                Mark all as read
+              </Button>
+            )}
+          </>
         }
         tabs={<Tabs tabs={tabs} value={tab} onChange={setTab} />}
         style={{ padding: "24px 0 0", background: "transparent" }}

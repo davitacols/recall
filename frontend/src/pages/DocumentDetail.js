@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowDownTrayIcon,
   PencilIcon,
@@ -11,6 +11,7 @@ import RecordPageHeader from "../components/RecordPageHeader";
 import "../components/RecordSidebar.css";
 import RichText from "../components/RichText";
 import RecordTextEditor from "../components/RecordTextEditor";
+import MentionTagInput from "../components/MentionTagInput";
 import {
   Avatar,
   Button,
@@ -37,12 +38,15 @@ function formatDate(value) {
 
 export default function DocumentDetail() {
   const { id } = useParams();
+  const { hash } = useLocation();
   const navigate = useNavigate();
   const toast = useToast?.() || { success: () => {}, error: () => {} };
   const apiBase = process.env.REACT_APP_API_URL || "";
 
   const [doc, setDoc] = useState(null);
   const [comments, setComments] = useState([]);
+  const [postingComment, setPostingComment] = useState(false);
+  const [commentError, setCommentError] = useState("");
   const [newComment, setNewComment] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -52,6 +56,12 @@ export default function DocumentDetail() {
   const [busy, setBusy] = useState(false);
   const [headings, setHeadings] = useState([]);
   const bodyRef = useRef(null);
+
+  useEffect(() => {
+    if (!/^#document-comment-\d+$/.test(hash) || !comments.length || loading) return;
+    const frame = requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" }));
+    return () => cancelAnimationFrame(frame);
+  }, [comments, hash, loading]);
 
   // Frame the agent dock around this page. Doc Drafter is the natural
   // specialist — summarize, draft follow-ups, generate updates.
@@ -67,7 +77,7 @@ export default function DocumentDetail() {
   );
 
   const authHeaders = () => {
-    const token = localStorage.getItem("token") || localStorage.getItem("access_token");
+    const token = localStorage.getItem("access_token") || localStorage.getItem("token");
     return token ? { Authorization: `Bearer ${token}` } : {};
   };
 
@@ -122,7 +132,9 @@ export default function DocumentDetail() {
 
   const handleAddComment = async (e) => {
     e.preventDefault();
-    if (!newComment.trim()) return;
+    if (postingComment || !newComment.trim()) return;
+    setPostingComment(true);
+    setCommentError("");
     try {
       const res = await fetch(`${apiBase}/api/business/documents/${id}/comments/`, {
         method: "POST",
@@ -135,7 +147,9 @@ export default function DocumentDetail() {
       setNewComment("");
       toast.success?.("Comment added");
     } catch (err) {
-      toast.error?.(err.message);
+      setCommentError(err.message);
+    } finally {
+      setPostingComment(false);
     }
   };
 
@@ -320,25 +334,28 @@ export default function DocumentDetail() {
               <span style={{ marginLeft: 8, fontSize: 12, fontWeight: 400, color: "var(--app-muted)" }}>{comments.length}</span>
             </h2>
             <form onSubmit={handleAddComment} style={{ marginBottom: 16 }}>
-              <textarea
+              <MentionTagInput
                 value={newComment}
                 onChange={(e) => setNewComment(e.target.value)}
-                placeholder="Leave a comment…"
+                placeholder="Leave a comment. Type @ to mention someone."
                 aria-label="Comment"
                 className="atlas-input"
                 rows={3}
               />
+              {commentError && <p role="alert">{commentError}</p>}
               <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
-                <Button appearance="primary" type="submit" isDisabled={!newComment.trim()}>Post comment</Button>
+                <Button appearance="primary" type="submit" isDisabled={postingComment || !newComment.trim()}>
+                  {postingComment ? "Posting…" : "Post comment"}
+                </Button>
               </div>
             </form>
             <div>
               {comments.map((c) => (
-                <div key={c.id} style={{ display: "flex", gap: 12, padding: "12px 0", borderBottom: "1px solid var(--app-border-subtle)" }}>
-                  <Avatar size="sm" name={c.author_name || c.user_name || "User"} />
+                <div key={c.id} id={`document-comment-${c.id}`} className="record-notification-target" style={{ display: "flex", gap: 12, padding: "12px 0", borderBottom: "1px solid var(--app-border-subtle)" }}>
+                  <Avatar size="sm" name={c.user?.full_name || c.author_name || c.user_name || "User"} />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 13 }}>
-                      <strong>{c.author_name || c.user_name || "User"}</strong>
+                      <strong>{c.user?.full_name || c.author_name || c.user_name || "User"}</strong>
                       <span style={{ marginLeft: 8, color: "var(--app-muted)" }}>{formatDate(c.created_at)}</span>
                     </div>
                     <div className="record-comment-body"><RichText record content={c.content || c.body} /></div>

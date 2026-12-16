@@ -6,11 +6,11 @@ import api from "../services/api";
 import { useAuth } from "../hooks/useAuth";
 
 const DIGEST_OPTIONS = [
-  { value: "realtime", label: "Real-time", desc: "Instant updates as they happen." },
+  { value: "realtime", label: "Instant", desc: "Send an email as each notification happens." },
   { value: "hourly", label: "Hourly", desc: "A compact summary every hour." },
   { value: "daily", label: "Daily", desc: "One summary each day." },
   { value: "weekly", label: "Weekly", desc: "A weekly roundup." },
-  { value: "never", label: "Never", desc: "Disable digest emails." },
+  { value: "never", label: "Never", desc: "Turn off notification emails." },
 ];
 
 const CHANNEL_TOGGLES = [
@@ -18,6 +18,7 @@ const CHANNEL_TOGGLES = [
   { key: "mention_notifications", title: "Mentions", desc: "When someone mentions you." },
   { key: "reply_notifications", title: "Replies", desc: "When someone replies to your threads." },
   { key: "decision_notifications", title: "Decisions", desc: "Changes to decisions involving you." },
+  { key: "workspace_activity_notifications", title: "Workspace activity", desc: "New discussions and decisions, including when decisions are approved or implemented." },
   { key: "task_notifications", title: "Tasks", desc: "Task assignments and due date changes." },
   { key: "goal_notifications", title: "Goals", desc: "Goal assignments and status updates." },
   { key: "meeting_notifications", title: "Meetings", desc: "Meeting invites and schedule updates." },
@@ -35,7 +36,8 @@ export default function NotificationSettings() {
     task_notifications: true,
     goal_notifications: true,
     meeting_notifications: true,
-    digest_frequency: "daily",
+    workspace_activity_notifications: false,
+    digest_frequency: "realtime",
   });
   const [loading, setLoading] = useState(true);
   const [busyField, setBusyField] = useState("");
@@ -92,7 +94,7 @@ export default function NotificationSettings() {
     setSettings(nextSettings);
     setBusyField(field);
     try {
-      await api.put("/api/organizations/settings/notifications/", nextSettings);
+      await api.put("/api/organizations/settings/notifications/", { [field]: nextSettings[field] });
       success("Settings updated");
     } catch (err) {
       error("Failed to update settings");
@@ -108,7 +110,7 @@ export default function NotificationSettings() {
     setSettings(nextSettings);
     setBusyDigest(true);
     try {
-      await api.put("/api/organizations/settings/notifications/", nextSettings);
+      await api.put("/api/organizations/settings/notifications/", { digest_frequency: frequency });
       success("Digest frequency updated");
     } catch (err) {
       error("Failed to update digest frequency");
@@ -176,7 +178,7 @@ export default function NotificationSettings() {
                 </div>
                 <button
                   onClick={() => handleToggle(item.key)}
-                  disabled={busyField === item.key}
+                  disabled={Boolean(busyField) || busyDigest}
                   className="ui-btn-polish ui-focus-ring"
                   style={{
                     ...toggleWrap,
@@ -185,6 +187,7 @@ export default function NotificationSettings() {
                     cursor: busyField === item.key ? "not-allowed" : "pointer",
                   }}
                   aria-label={`Toggle ${item.title}`}
+                  aria-pressed={settings[item.key]}
                 >
                   <span style={{ ...toggleKnob, transform: settings[item.key] ? "translateX(18px)" : "translateX(0)" }} />
                 </button>
@@ -194,16 +197,17 @@ export default function NotificationSettings() {
         </section>
 
         <section style={{ ...panel, background: palette.panel, border: `1px solid ${palette.border}` }}>
-          <h2 style={{ ...panelTitle, color: palette.text }}>Digest Frequency</h2>
+          <h2 style={{ ...panelTitle, color: palette.text }}>Email delivery</h2>
           <p style={{ margin: "0 0 8px", color: palette.muted, fontSize: 12 }}>
-            Choose how often you receive summary emails.
+            Choose when to receive your notification emails.
           </p>
           <div style={{ display: "grid", gap: 8 }}>
             {DIGEST_OPTIONS.map((option) => (
               <button
                 key={option.value}
                 onClick={() => handleFrequencyChange(option.value)}
-                disabled={busyDigest}
+                disabled={busyDigest || Boolean(busyField)}
+                aria-pressed={settings.digest_frequency === option.value}
                 className="ui-btn-polish ui-focus-ring"
                 style={{
                   ...digestRow,

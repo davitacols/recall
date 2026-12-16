@@ -382,12 +382,13 @@ def approve_decision(request, decision_id):
                        status=status.HTTP_403_FORBIDDEN)
     
     try:
-        decision = Decision.objects.get(
-            id=decision_id,
-            organization=request.user.organization
-        )
-        
-        decision.approve()
+        with transaction.atomic():
+            decision = Decision.objects.select_for_update().get(
+                id=decision_id, organization=request.user.organization,
+            )
+            if decision.status == 'approved':
+                return Response({'status': 'approved'})
+            decision.approve()
 
         try:
             from apps.organizations.webhook_models import dispatch, EVENT_DECISION_STATUS_CHANGED
@@ -406,7 +407,7 @@ def approve_decision(request, decision_id):
 
         # Notify decision maker
         from apps.notifications.utils import create_notification
-        if decision.decision_maker != request.user:
+        if decision.decision_maker_id and decision.decision_maker_id != request.user.id:
             create_notification(
                 user=decision.decision_maker,
                 notification_type='decision',
@@ -1492,14 +1493,13 @@ def calculate_confidence(decision):
 @api_view(['POST'])
 def implement_decision(request, decision_id):
     try:
-        decision = Decision.objects.get(
-            id=decision_id,
-            organization=request.user.organization
-        )
-        
-        decision.status = 'implemented'
-        decision.implemented_at = timezone.now()
-        decision.save()
+        with transaction.atomic():
+            decision = Decision.objects.select_for_update().get(
+                id=decision_id, organization=request.user.organization,
+            )
+            if decision.status == 'implemented':
+                return Response({'status': 'implemented'})
+            decision.implement()
 
         try:
             from apps.organizations.webhook_models import dispatch, EVENT_DECISION_STATUS_CHANGED

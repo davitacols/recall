@@ -4,28 +4,15 @@ Notification helpers for creating notifications on events
 from .models import Notification
 
 
-def notify_mentioned_users(conversation, mentioned_user_ids):
-    """Create mention notifications"""
-    for user_id in mentioned_user_ids:
-        if user_id != conversation.author_id:
-            Notification.objects.create(
-                user_id=user_id,
-                notification_type='mention',
-                title=f"Mentioned by {conversation.author.get_full_name()}",
-                message=conversation.title,
-                link=f'/conversations/{conversation.id}',
-            )
-
-
 def notify_conversation_reply(reply, conversation):
     """Create reply notification for conversation author"""
-    if reply.author_id != conversation.author_id:
+    if reply.author_id != conversation.author_id and conversation.author.reply_notifications:
         Notification.objects.create(
             user_id=conversation.author_id,
             notification_type='reply',
-            title=f"New reply from {reply.author.get_full_name()}",
-            message=reply.content[:100],
-            link=f'/conversations/{conversation.id}',
+            title=f"New reply from {reply.author.get_full_name() or reply.author.username}"[:255],
+            message=conversation.title,
+            link=f'/conversations/{conversation.id}#reply-{reply.pk}',
         )
 
 

@@ -184,24 +184,19 @@ class ConversationReply(models.Model):
     def __str__(self):
         return f"Reply by {self.author.get_full_name()} on {self.conversation.title}"
     
-    def save(self, *args, **kwargs):
+    def save(self, *args, notify_author=True, **kwargs):
         is_new = self.pk is None
         super().save(*args, **kwargs)
         
         if is_new:
             try:
                 from apps.organizations.automation_engine import trigger_automation
-                from apps.notifications.helpers import notify_conversation_reply, notify_mentioned_users
+                from apps.notifications.helpers import notify_conversation_reply
                 
                 trigger_automation(self, 'comment_added', self.author)
                 
-                # Notify conversation author
-                notify_conversation_reply(self, self.conversation)
-                
-                # Notify mentioned users
-                mentioned_ids = list(self.mentioned_users.values_list('id', flat=True))
-                if mentioned_ids:
-                    notify_mentioned_users(self.conversation, mentioned_ids)
+                if notify_author:
+                    notify_conversation_reply(self, self.conversation)
             except Exception:
                 pass
 

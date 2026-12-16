@@ -1,16 +1,18 @@
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from rest_framework import status
+from rest_framework import serializers, status
 from django.shortcuts import get_object_or_404
 from django.http import HttpResponse
 from django.utils import timezone
+from django.db import transaction
 from django.db.models import Q
 from datetime import timedelta
 from django.contrib.contenttypes.models import ContentType
 from .document_models import Document, DocumentComment
 from .models import Goal, Meeting, Task
 from apps.knowledge.unified_models import UnifiedActivity
+from apps.conversations.mention_parser import mentioned_members, sync_mentions
 
 VALID_DOCUMENT_TYPES = {choice[0] for choice in Document.DOCUMENT_TYPES}
 
@@ -286,45 +288,29 @@ def document_comments(request, pk):
         data = [{
             'id': c.id,
             'content': c.content,
-            'user': {'id': c.user.id, 'full_name': c.user.full_name},
+            'user': {'id': c.user.id, 'full_name': c.user.get_full_name()},
             'created_at': c.created_at
         } for c in comments]
         return Response(data)
     
     elif request.method == 'POST':
-        content = request.data['content']
-        comment = DocumentComment.objects.create(
-            document=document,
-            user=request.user,
-            content=content
+        content = serializers.CharField(trim_whitespace=False).run_validation(
+            request.data.get('content', serializers.empty),
         )
-        
-        # Parse @mentions
-        import re
-        mentions = re.findall(r'@(\w+)', content)
-        if mentions:
-            from apps.organizations.models import User
-            mentioned_users = User.objects.filter(
-                organization=request.user.organization,
-                username__in=mentions
+        if not content.strip():
+            return Response({'content': ['Write a comment before posting.']}, status=status.HTTP_400_BAD_REQUEST)
+
+        with transaction.atomic():
+            comment = DocumentComment.objects.create(document=document, user=request.user, content=content)
+            members = mentioned_members(content, document.organization_id)
+            sync_mentions(
+                comment, members, request.user, document.title,
+                f'/business/documents/{document.pk}#document-comment-{comment.pk}',
             )
-            comment.mentioned_users.set(mentioned_users)
-            
-            # Send notifications
-            from apps.notifications.utils import create_notification
-            for user in mentioned_users:
-                if user != request.user:
-                    create_notification(
-                        user=user,
-                        notification_type='mention',
-                        title=f'{request.user.full_name} mentioned you',
-                        message=f'In document: {document.title}',
-                        link=f'/business/documents/{document.id}'
-                    )
-        
+
         return Response({
             'id': comment.id,
             'content': comment.content,
-            'user': {'id': request.user.id, 'full_name': request.user.full_name},
+            'user': {'id': request.user.id, 'full_name': request.user.get_full_name()},
             'created_at': comment.created_at
         }, status=status.HTTP_201_CREATED)

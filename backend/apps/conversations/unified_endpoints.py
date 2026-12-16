@@ -7,6 +7,7 @@ from rest_framework.decorators import api_view, action, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.pagination import PageNumberPagination
+from django.db import transaction
 from django.db.models import Q, Count, F, Prefetch
 from django.utils import timezone
 from datetime import timedelta
@@ -19,6 +20,8 @@ from .serializers import (
     BookmarkSerializer, ReactionSerializer, TagSerializer, ConversationReplySerializer
 )
 from .context_manager import ContextManager
+from .mention_parser import sync_conversation_mentions
+from .reply_service import create_reply
 from apps.decisions.models import Decision
 from apps.organizations.activity import log_activity
 
@@ -74,20 +77,10 @@ def conversations_list(request):
     elif request.method == 'POST':
         serializer = ConversationCreateSerializer(data=request.data)
         if serializer.is_valid():
-            conversation = serializer.save(
-                organization=request.user.organization,
-                author=request.user
-            )
-            
-            # Parse mentions and tags
-            from .mention_parser import parse_mentions_and_tags
-            mentioned_users, tags = parse_mentions_and_tags(
-                serializer.validated_data.get('content', ''),
-                request.user.organization
-            )
-            conversation.mentioned_users.set(mentioned_users)
-            conversation.tags.set(tags)
-            
+            with transaction.atomic():
+                conversation = serializer.save(organization=request.user.organization, author=request.user)
+                sync_conversation_mentions(conversation, request.user, assign_tags=True)
+
             # Log activity
             log_activity(
                 organization=request.user.organization,
@@ -146,20 +139,20 @@ def conversation_detail(request, conversation_id):
                 status=status.HTTP_403_FORBIDDEN
             )
         
-        serializer = ConversationUpdateSerializer(
-            conversation,
-            data=request.data,
-            partial=True
-        )
-        if serializer.is_valid():
+        with transaction.atomic():
+            conversation = Conversation.objects.select_for_update().filter(
+                pk=conversation.pk, organization_id=request.user.organization_id,
+            ).first()
+            if conversation is None:
+                return Response({'error': 'Conversation not found'}, status=status.HTTP_404_NOT_FOUND)
+            serializer = ConversationUpdateSerializer(conversation, data=request.data, partial=True)
+            serializer.is_valid(raise_exception=True)
             serializer.save()
-            
-            # Clear cache
-            ContextManager.get_conversation_context.cache_clear()
-            
-            return Response(serializer.data)
-        
-        return Response(serializer.errors, status=status.HTTP_400_BAD_REQUEST)
+            if 'content' in serializer.validated_data:
+                sync_conversation_mentions(conversation, request.user)
+
+        ContextManager.invalidate_conversation_context(conversation.pk, conversation.organization_id)
+        return Response(serializer.data)
     
     elif request.method == 'DELETE':
         if conversation.author != request.user:
@@ -196,26 +189,7 @@ def conversation_replies(request, conversation_id):
         return Response(serializer.data)
     
     elif request.method == 'POST':
-        reply = ConversationReply.objects.create(
-            conversation=conversation,
-            author=request.user,
-            content=request.data.get('content'),
-            parent_reply_id=request.data.get('parent_reply_id')
-        )
-        
-        # Parse mentions
-        from .mention_parser import parse_mentions_and_tags
-        mentioned_users, _ = parse_mentions_and_tags(
-            request.data.get('content', ''),
-            request.user.organization
-        )
-        reply.mentioned_users.set(mentioned_users)
-        
-        # Update reply count
-        Conversation.objects.filter(id=conversation_id).update(
-            reply_count=F('reply_count') + 1
-        )
-        
+        reply = create_reply(conversation, request.user, request.data)
         serializer = ConversationReplySerializer(reply)
         return Response(serializer.data, status=status.HTTP_201_CREATED)
 

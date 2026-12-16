@@ -35,7 +35,7 @@ def dispatch_email_notification(notification):
         from .tasks import send_notification_email
         from django.conf import settings
 
-        # Default to synchronous delivery for reliability unless explicitly enabled.
+        # Queue delivery immediately and fall back to synchronous sending if the broker is unavailable.
         if getattr(settings, 'NOTIFICATIONS_USE_CELERY', False):
             try:
                 send_notification_email.delay(notification.id)

@@ -268,7 +268,7 @@ CACHES = {
         'KEY_PREFIX': 'knoledgr',
     }
 }
-NOTIFICATIONS_USE_CELERY = _env_bool('NOTIFICATIONS_USE_CELERY', default=False)
+NOTIFICATIONS_USE_CELERY = _env_bool('NOTIFICATIONS_USE_CELERY', default=True)
 
 # AI Configuration
 # AWS settings removed with Cognito — nothing else in the codebase used them.

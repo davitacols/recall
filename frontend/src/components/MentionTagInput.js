@@ -1,219 +1,158 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useEffect, useId, useRef, useState } from "react";
+import api from "../services/api";
 
-const MentionTagInput = ({ value, onChange, placeholder, rows = 4, darkMode = false, inputRef, "aria-label": ariaLabel }) => {
-  const [showSuggestions, setShowSuggestions] = useState(false);
-  const [suggestions, setSuggestions] = useState([]);
-  const [suggestionType, setSuggestionType] = useState(null); // 'mention' or 'tag'
-  const [selectedIndex, setSelectedIndex] = useState(0);
-  const [cursorPosition, setCursorPosition] = useState(0);
-  const ownRef = useRef(null);
-  const textareaRef = inputRef || ownRef;
+const TOKEN_BEFORE_CARET = /(?:^|[^\p{L}\p{N}_@.+/-])([@#])([\p{L}\p{N}_.+@-]*)$/u;
+const TOKEN_AFTER_CARET = /^[\p{L}\p{N}_.+@-]*/u;
+
+export function mentionAtCaret(text, caret) {
+  if (caret == null) return null;
+  const match = TOKEN_BEFORE_CARET.exec(text.slice(0, caret));
+  if (!match) return null;
+  const [, prefix, query] = match;
+  if (prefix === "#" && /[^\p{L}\p{N}_]/u.test(query)) return null;
+  return { prefix, query, start: caret - query.length, end: caret + (text.slice(caret).match(TOKEN_AFTER_CARET)?.[0].length || 0) };
+}
+
+export function suggestionText(prefix, item) {
+  return prefix === "@" ? item.username : item.name;
+}
+
+export function useMentionSuggestions(prefix, query, open) {
+  const [result, setResult] = useState(null);
+  const key = open ? prefix + query : null;
 
   useEffect(() => {
-    const textarea = textareaRef.current;
-    if (!textarea) return;
-
-    const text = value.substring(0, cursorPosition);
-    const lastAtIndex = text.lastIndexOf('@');
-    const lastHashIndex = text.lastIndexOf('#');
-    const lastSpaceIndex = Math.max(text.lastIndexOf(' '), text.lastIndexOf('\n'));
-
-    // Check for @mention
-    if (lastAtIndex > lastSpaceIndex && lastAtIndex !== -1) {
-      const query = text.substring(lastAtIndex + 1);
-      if (query.length > 0 && !query.includes(' ')) {
-        fetchUsers(query);
-        setSuggestionType('mention');
-        return;
+    if (key === null) return;
+    const controller = new AbortController();
+    const path = prefix === "@" ? "users" : "tags";
+    const timer = setTimeout(async () => {
+      try {
+        const { data } = await api.get(`/api/conversations/${path}/`, {
+          params: { q: query },
+          signal: controller.signal,
+        });
+        if (!controller.signal.aborted) setResult({ key, items: Array.isArray(data) ? data : [] });
+      } catch {
+        if (!controller.signal.aborted) setResult({ key, items: [], failed: true });
       }
+    }, 150);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [key, prefix, query]);
+
+  if (key === null) return { items: [], loading: false };
+  if (result?.key !== key) return { items: [], loading: true };
+  return result;
+}
+
+export function MentionSuggestions({ id, prefix, items, loading, failed, selected, onPick }) {
+  if (!items.length) {
+    const noun = prefix === "@" ? "workspace members" : "tags";
+    return (
+      <div className="mention-picker" role="status">
+        {loading ? `Finding ${noun}…` : failed ? `Could not load ${noun}.` : `No matching ${noun}.`}
+      </div>
+    );
+  }
+
+  return (
+    <div id={id} className="mention-picker" role="listbox" aria-label={prefix === "@" ? "Workspace members" : "Tags"}>
+      {items.map((item, index) => (
+        <div
+          key={item.id}
+          id={`${id}-${index}`}
+          role="option"
+          aria-selected={index === selected}
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => onPick(item)}
+        >
+          {prefix === "@" && item.full_name && item.full_name !== item.username && <strong>{item.full_name}</strong>}
+          <span>{prefix}{suggestionText(prefix, item)}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export default function MentionTagInput({ value, onChange, inputRef, ...textareaProps }) {
+  const id = useId();
+  const ownRef = useRef(null);
+  const textareaRef = inputRef || ownRef;
+  const [caret, setCaret] = useState(null);
+  const [dismissed, setDismissed] = useState(false);
+  const [selected, setSelected] = useState(0);
+  const token = mentionAtCaret(value, caret);
+  const open = Boolean(token && !dismissed);
+  const { items, loading, failed } = useMentionSuggestions(token?.prefix, token?.query, open);
+  const selectedIndex = Math.min(selected, Math.max(0, items.length - 1));
+
+  useEffect(() => {
+    if (open && items.length) {
+      document.getElementById(`${id}-${selectedIndex}`)?.scrollIntoView({ block: "nearest" });
     }
+  }, [id, items, open, selectedIndex]);
 
-    // Check for #tag
-    if (lastHashIndex > lastSpaceIndex && lastHashIndex !== -1) {
-      const query = text.substring(lastHashIndex + 1);
-      if (query.length > 0 && !query.includes(' ')) {
-        fetchTags(query);
-        setSuggestionType('tag');
-        return;
-      }
-    }
-
-    setShowSuggestions(false);
-  }, [value, cursorPosition]);
-
-  const fetchUsers = async (query) => {
-    try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${process.env.REACT_APP_API_URL || 'http://localhost:8000'}/api/conversations/users/`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const users = await response.json();
-      const filtered = users.filter(u => 
-        u.username.toLowerCase().includes(query.toLowerCase()) ||
-        (u.full_name && u.full_name.toLowerCase().includes(query.toLowerCase()))
-      );
-      setSuggestions(filtered);
-      setShowSuggestions(filtered.length > 0);
-      setSelectedIndex(0);
-    } catch (err) {
-      console.error('Failed to fetch users:', err);
-    }
-  };
-
-  const fetchTags = async (query) => {
-    try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${process.env.REACT_APP_API_URL || 'http://localhost:8000'}/api/conversations/tags/`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      const tags = await response.json();
-      const filtered = tags.filter(t => 
-        t.name.toLowerCase().includes(query.toLowerCase())
-      );
-      setSuggestions(filtered);
-      setShowSuggestions(filtered.length > 0);
-      setSelectedIndex(0);
-    } catch (err) {
-      console.error('Failed to fetch tags:', err);
-    }
-  };
-
-  const insertSuggestion = (suggestion) => {
-    const textarea = textareaRef.current;
-    const text = value.substring(0, cursorPosition);
-    const prefix = suggestionType === 'mention' ? '@' : '#';
-    const lastIndex = text.lastIndexOf(prefix);
-    
-    // For mentions, use full_name if available, otherwise username without @domain
-    let insertText;
-    if (suggestionType === 'mention') {
-      insertText = suggestion.full_name || suggestion.username.split('@')[0];
-    } else {
-      insertText = suggestion.name;
-    }
-    
-    const newValue = 
-      value.substring(0, lastIndex + 1) + 
-      insertText + 
-      ' ' + 
-      value.substring(cursorPosition);
-    
-    onChange({ target: { value: newValue } });
-    setShowSuggestions(false);
-    
-    setTimeout(() => {
-      const newPos = lastIndex + 1 + insertText.length + 1;
-      textarea.setSelectionRange(newPos, newPos);
-      textarea.focus();
-    }, 0);
-  };
-
-  const handleKeyDown = (e) => {
-    if (!showSuggestions) return;
-
-    if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      setSelectedIndex((prev) => (prev + 1) % suggestions.length);
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      setSelectedIndex((prev) => (prev - 1 + suggestions.length) % suggestions.length);
-    } else if (e.key === 'Enter' || e.key === 'Tab') {
-      if (suggestions[selectedIndex]) {
-        e.preventDefault();
-        insertSuggestion(suggestions[selectedIndex]);
-      }
-    } else if (e.key === 'Escape') {
-      setShowSuggestions(false);
+  const trackCaret = (position) => {
+    if (position !== caret) {
+      setCaret(position);
+      setSelected(0);
+      setDismissed(false);
     }
   };
 
-  const handleChange = (e) => {
-    onChange(e);
-    setCursorPosition(e.target.selectionStart);
+  const pick = (item) => {
+    const replacement = suggestionText(token.prefix, item);
+    const suffix = value.slice(token.end);
+    const separator = /^\s/.test(suffix) ? "" : " ";
+    const nextValue = value.slice(0, token.start) + replacement + separator + suffix;
+    const position = token.start + replacement.length + 1;
+    onChange({ target: { value: nextValue } });
+    setCaret(position);
+    setDismissed(true);
+    requestAnimationFrame(() => {
+      textareaRef.current?.focus();
+      textareaRef.current?.setSelectionRange(position, position);
+    });
   };
 
-  const highlightText = (text) => {
-    return text
-      .replace(/@(\w+)/g, '<span class="text-blue-600 font-bold">@$1</span>')
-      .replace(/#(\w+)/g, '<span class="text-black font-bold">#$1</span>');
+  const handleKeyDown = (event) => {
+    if (!open || event.nativeEvent.isComposing) return;
+    if (event.key === "Escape") {
+      event.preventDefault();
+      setDismissed(true);
+    } else if (items.length && ["ArrowDown", "ArrowUp", "Enter", "Tab"].includes(event.key)) {
+      event.preventDefault();
+      if (event.key === "Enter" || event.key === "Tab") pick(items[selectedIndex]);
+      else setSelected((selectedIndex + (event.key === "ArrowDown" ? 1 : -1) + items.length) % items.length);
+    }
   };
 
   return (
-    <div className="relative">
+    <div className="mention-input">
       <textarea
+        {...textareaProps}
         ref={textareaRef}
-        aria-label={ariaLabel}
         value={value}
-        onChange={handleChange}
-        onKeyDown={handleKeyDown}
-        onSelect={(e) => setCursorPosition(e.target.selectionStart)}
-        placeholder={placeholder}
-        rows={rows}
-        style={{
-          width: '100%',
-          padding: '12px',
-          backgroundColor: 'var(--app-surface)',
-          color: 'var(--app-text)',
-          border: '1px solid var(--app-border-strong)',
-          borderRadius: 8,
-          font: 'inherit',
-          lineHeight: 1.55,
-          resize: 'vertical'
+        aria-autocomplete="list"
+        aria-controls={open && items.length ? id : undefined}
+        aria-activedescendant={open && items.length ? `${id}-${selectedIndex}` : undefined}
+        onChange={(event) => {
+          setCaret(event.target.selectionStart);
+          setSelected(0);
+          setDismissed(false);
+          onChange(event);
         }}
+        onKeyDown={handleKeyDown}
+        onSelect={(event) => trackCaret(event.target.selectionStart)}
+        onFocus={(event) => {
+          trackCaret(event.target.selectionStart);
+          setDismissed(false);
+        }}
+        onBlur={() => setDismissed(true)}
       />
-
-      {showSuggestions && (
-        <div style={{
-          position: 'absolute',
-          zIndex: 50,
-          backgroundColor: darkMode ? '#292524' : 'var(--app-surface-alt)',
-          border: `2px solid ${darkMode ? '#44403c' : 'var(--app-text)'}`,
-          boxShadow: '0 10px 40px var(--app-overlay)',
-          marginTop: '4px',
-          maxHeight: '192px',
-          overflowY: 'auto',
-          width: '100%'
-        }}>
-          {suggestions.map((suggestion, index) => (
-            <button
-              key={suggestion.id}
-              onClick={() => insertSuggestion(suggestion)}
-              style={{
-                width: '100%',
-                textAlign: 'left',
-                padding: '12px 16px',
-                fontSize: '14px',
-                transition: 'all 0.2s',
-                backgroundColor: index === selectedIndex ? (darkMode ? '#44403c' : 'var(--app-text)') : 'transparent',
-                color: index === selectedIndex ? 'var(--app-surface-alt)' : (darkMode ? 'var(--app-text)' : 'var(--app-text)'),
-                border: 'none',
-                cursor: 'pointer'
-              }}
-            >
-              <span style={{ fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                {suggestionType === 'mention' ? '@' : '#'}
-                {suggestionType === 'mention' ? (suggestion.full_name || suggestion.username) : suggestion.name}
-              </span>
-              {suggestionType === 'mention' && suggestion.username && (
-                <span style={{ marginLeft: '8px', fontSize: '12px', color: darkMode ? 'var(--app-muted)' : 'var(--app-muted)' }}>
-                  @{suggestion.username.split('@')[0]}
-                </span>
-              )}
-              {suggestionType === 'tag' && (
-                <span style={{ marginLeft: '8px', fontSize: '12px', color: darkMode ? 'var(--app-muted)' : 'var(--app-muted)' }}>
-                  {suggestion.usage_count} uses
-                </span>
-              )}
-            </button>
-          ))}
-        </div>
-      )}
-
-      <div style={{ marginTop: '8px', fontSize: '12px', color: darkMode ? 'var(--app-muted)' : 'var(--app-muted)', fontWeight: 700, letterSpacing: '0.05em' }}>
-        TYPE @ TO MENTION USERS • TYPE # TO ADD TAGS
-      </div>
+      {open && <MentionSuggestions id={id} prefix={token.prefix} items={items} loading={loading} failed={failed} selected={selectedIndex} onPick={pick} />}
     </div>
   );
-};
-
-export default MentionTagInput;
+}

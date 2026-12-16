@@ -1,0 +1,46 @@
+.mention-input { position: relative; }
+.mention-input > textarea {
+  display: block;
+  width: 100%;
+  padding: 12px;
+  color: var(--app-text);
+  background: var(--app-surface);
+  border: 1px solid var(--app-border-strong);
+  border-radius: 8px;
+  font: inherit;
+  line-height: 1.55;
+  resize: vertical;
+}
+.mention-picker {
+  position: absolute;
+  z-index: 50;
+  top: calc(100% + 4px);
+  width: 100%;
+  max-height: 12rem;
+  overflow: auto;
+  padding: 4px;
+  border: 1px solid var(--app-border-strong);
+  border-radius: 8px;
+  color: var(--app-text-subtle);
+  background: var(--app-surface);
+  box-shadow: 0 8px 24px var(--app-overlay);
+  font-size: 0.875rem;
+}
+.mention-picker[role="status"] { padding: 10px 12px; }
+.mention-picker [role="option"] {
+  padding: 8px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+  border-radius: 5px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.mention-picker [role="option"] strong { color: var(--app-text); }
+.mention-picker [role="option"]:is([aria-selected="true"], :hover) { background: var(--app-surface-alt); }
+.record-notification-target { scroll-margin-top: 96px; }
+.record-notification-target:target {
+  outline: 2px solid var(--app-border-strong);
+  outline-offset: 3px;
+}

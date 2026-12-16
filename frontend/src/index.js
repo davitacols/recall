@@ -3,6 +3,7 @@ import ReactDOM from 'react-dom/client';
 import './index.css';
 import './styles/responsive.css';
 import './styles/edition.css';
+import './components/MentionTagInput.css';
 import './sentry';
 import App from './App';
 import * as serviceWorkerRegistration from './serviceWorkerRegistration';

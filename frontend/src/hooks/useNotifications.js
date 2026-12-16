@@ -1,33 +1,36 @@
 import { useEffect, useRef } from 'react';
 import { getApiBaseUrl } from '../utils/apiBase';
 
-export function useNotifications(onNotification) {
-  const retryCount = useRef(0);
+export function useNotifications(onNotification, onConnect) {
   const callbackRef = useRef(onNotification);
-  const maxRetries = 10;
+  const connectRef = useRef(onConnect);
 
   useEffect(() => {
     callbackRef.current = onNotification;
-  }, [onNotification]);
+    connectRef.current = onConnect;
+  }, [onNotification, onConnect]);
 
   useEffect(() => {
-    const token = localStorage.getItem('access_token') || localStorage.getItem('token');
-    if (!token) return;
-
-    const backendUrl = getApiBaseUrl();
-    const protocol = backendUrl.startsWith('https') ? 'wss:' : 'ws:';
-    const host = backendUrl.replace(/^https?:\/\//, '').replace(/\/$/, '');
-    const wsUrl = `${protocol}//${host}/ws/notifications/?token=${encodeURIComponent(token)}`;
-
     let ws;
     let reconnectTimeout;
+    let retryCount = 0;
+    let stopped = false;
 
     const connect = () => {
+      const token = localStorage.getItem('access_token') || localStorage.getItem('token');
+      if (stopped || !token) return;
+      const retry = () => {
+        if (!stopped) reconnectTimeout = setTimeout(connect, Math.min(30000, 1000 * ++retryCount));
+      };
       try {
+        const wsUrl = new URL('/ws/notifications/', new URL(getApiBaseUrl(), window.location.origin));
+        wsUrl.protocol = wsUrl.protocol === 'https:' ? 'wss:' : 'ws:';
+        wsUrl.searchParams.set('token', token);
         ws = new WebSocket(wsUrl);
 
         ws.onopen = () => {
-          retryCount.current = 0;
+          retryCount = 0;
+          connectRef.current?.();
         };
 
         ws.onmessage = (event) => {
@@ -42,29 +45,22 @@ export function useNotifications(onNotification) {
         };
 
         ws.onerror = () => {
-          console.warn('Notifications websocket error; retrying connection');
+          ws.close();
         };
 
-        ws.onclose = () => {
-          if (retryCount.current < maxRetries) {
-            retryCount.current++;
-            reconnectTimeout = setTimeout(connect, Math.min(10000, 1000 * retryCount.current));
-          }
-        };
-      } catch (error) {
-        console.warn('WebSocket connection failed, retrying shortly');
-        if (retryCount.current < maxRetries) {
-          retryCount.current++;
-          reconnectTimeout = setTimeout(connect, Math.min(10000, 1000 * retryCount.current));
-        }
+        ws.onclose = retry;
+      } catch {
+        retry();
       }
     };
 
     connect();
 
     return () => {
+      stopped = true;
       clearTimeout(reconnectTimeout);
-      if (ws?.readyState === WebSocket.OPEN) {
+      if (ws) {
+        ws.onopen = ws.onmessage = ws.onerror = ws.onclose = null;
         ws.close();
       }
     };

@@ -1,8 +1,47 @@
-import React, { useMemo } from 'react';
+import React, { useId, useMemo, useRef, useState } from 'react';
 import ReactQuill from 'react-quill';
+import { MentionSuggestions, mentionAtCaret, suggestionText, useMentionSuggestions } from './MentionTagInput';
 import 'react-quill/dist/quill.snow.css';
 
-export default function RichTextEditor({ value, onChange, placeholder, darkMode }) {
+export default function RichTextEditor({ value, onChange, placeholder, darkMode, enableMentions = false }) {
+  const editorRef = useRef(null);
+  const menuId = useId();
+  const [token, setToken] = useState(null);
+  const [selected, setSelected] = useState(0);
+  const open = enableMentions && Boolean(token);
+  const { items, loading, failed } = useMentionSuggestions(token?.prefix, token?.query, open);
+  const selectedIndex = Math.min(selected, Math.max(0, items.length - 1));
+
+  const updateToken = (range) => {
+    if (!enableMentions) return;
+    const editor = editorRef.current?.getEditor();
+    setToken(range?.length === 0 && editor ? mentionAtCaret(editor.getText(), range.index) : null);
+    setSelected(0);
+  };
+
+  const pick = (item) => {
+    const editor = editorRef.current.getEditor();
+    const text = suggestionText(token.prefix, item) + " ";
+    const Delta = ReactQuill.Quill.import('delta');
+    editor.updateContents(
+      new Delta().retain(token.start).delete(token.end - token.start).insert(text),
+      'user',
+    );
+    editor.setSelection(token.start + text.length, 0, 'silent');
+    setToken(null);
+  };
+
+  const handleMenuKeys = (event) => {
+    if (!open || event.nativeEvent.isComposing) return;
+    const key = event.key;
+    if (key !== "Escape" && (!items.length || !["ArrowDown", "ArrowUp", "Enter", "Tab"].includes(key))) return;
+    event.preventDefault();
+    event.stopPropagation();
+    if (key === "Escape") setToken(null);
+    else if (key === "Enter" || key === "Tab") pick(items[selectedIndex]);
+    else setSelected((selectedIndex + (key === "ArrowDown" ? 1 : -1) + items.length) % items.length);
+  };
+
   const modules = useMemo(() => ({
     toolbar: [
       [{ 'header': [1, 2, 3, false] }],
@@ -59,15 +98,23 @@ export default function RichTextEditor({ value, onChange, placeholder, darkMode 
           color: ${textColor};
         }
       `}</style>
-      <div className="quill-wrapper">
+      <div className="quill-wrapper mention-input" onKeyDownCapture={handleMenuKeys}>
         <ReactQuill
+          ref={editorRef}
           theme="snow"
           value={value}
-          onChange={onChange}
+          onChange={(html, delta, source) => {
+            onChange(html);
+            if (enableMentions && source === 'user') {
+              requestAnimationFrame(() => updateToken(editorRef.current?.getEditor().getSelection()));
+            }
+          }}
+          onChangeSelection={updateToken}
           modules={modules}
           formats={formats}
           placeholder={placeholder}
         />
+        {open && <MentionSuggestions id={menuId} prefix={token.prefix} items={items} loading={loading} failed={failed} selected={selectedIndex} onPick={pick} />}
       </div>
     </div>
   );

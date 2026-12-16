@@ -1,15 +1,18 @@
 from rest_framework import status
-from rest_framework.decorators import api_view
+from rest_framework.decorators import api_view, permission_classes
+from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.pagination import PageNumberPagination
+from django.db import transaction
 from django.db.models import Q, F
-from django.views.decorators.csrf import csrf_exempt
 from django.utils import timezone
+from django.views.decorators.csrf import csrf_exempt
 from datetime import timedelta
 from django.contrib.contenttypes.models import ContentType
 from .models import Conversation, ConversationReply, ActionItem, Tag
 from .tasks import process_conversation_ai
-from .mention_parser import parse_mentions_and_tags
+from .mention_parser import sync_conversation_mentions
+from .reply_service import create_reply
 from apps.organizations.activity import log_activity
 from apps.organizations.models import User
 from apps.knowledge.unified_models import UnifiedActivity
@@ -122,39 +125,21 @@ def conversations(request):
         data = request.data
         is_draft = data.get('is_draft', False)
         
-        conversation = Conversation.objects.create(
-            organization=request.user.organization,
-            author=request.user,
-            title=data.get('title', 'Untitled'),
-            content=data.get('content', ''),
-            post_type=data.get('post_type', 'update'),
-            priority=data.get('priority', 'medium'),
-            why_this_matters=data.get('why_this_matters', ''),
-            is_draft=is_draft,
-            draft_saved_at=timezone.now() if is_draft else None
-        )
-        
-        # Parse mentions and tags
-        if not is_draft:
-            mentioned_users, tags = parse_mentions_and_tags(
-                data.get('content', ''), 
-                request.user.organization
+        with transaction.atomic():
+            conversation = Conversation.objects.create(
+                organization=request.user.organization,
+                author=request.user,
+                title=data.get('title', 'Untitled'),
+                content=data.get('content', ''),
+                post_type=data.get('post_type', 'update'),
+                priority=data.get('priority', 'medium'),
+                why_this_matters=data.get('why_this_matters', ''),
+                is_draft=is_draft,
+                draft_saved_at=timezone.now() if is_draft else None
             )
-            conversation.mentioned_users.set(mentioned_users)
-            conversation.tags.set(tags)
-            
-            # Create notifications for mentions
-            from apps.notifications.utils import create_notification
-            for mentioned_user in mentioned_users:
-                if mentioned_user != request.user:
-                    create_notification(
-                        user=mentioned_user,
-                        notification_type='mention',
-                        title=f'{request.user.get_full_name()} mentioned you',
-                        message=f'In: {conversation.title}',
-                        link=f'/conversations/{conversation.id}'
-                    )
-            
+            sync_conversation_mentions(conversation, request.user, assign_tags=True)
+
+        if not is_draft:
             # Log activity
             log_activity(
                 organization=request.user.organization,
@@ -213,42 +198,8 @@ def conversation_replies(request, conversation_id):
         return Response(replies_data)
     
     elif request.method == 'POST':
-        reply = ConversationReply.objects.create(
-            conversation=conversation,
-            author=request.user,
-            content=request.data['content'],
-            parent_reply_id=request.data.get('parent_reply_id')
-        )
-        
-        # Parse mentions
-        mentioned_users, _ = parse_mentions_and_tags(
-            request.data['content'],
-            request.user.organization
-        )
-        reply.mentioned_users.set(mentioned_users)
-        
-        # Create notifications for mentions
-        from apps.notifications.utils import create_notification
-        for mentioned_user in mentioned_users:
-            if mentioned_user != request.user:
-                create_notification(
-                    user=mentioned_user,
-                    notification_type='mention',
-                    title=f'{request.user.get_full_name()} mentioned you',
-                    message=f'In: {conversation.title}',
-                    link=f'/conversations/{conversation.id}'
-                )
-        
-        # Notify conversation author of reply
-        if conversation.author != request.user:
-            create_notification(
-                user=conversation.author,
-                notification_type='reply',
-                title=f'{request.user.get_full_name()} replied',
-                message=f'To: {conversation.title}',
-                link=f'/conversations/{conversation.id}'
-            )
-        
+        reply = create_reply(conversation, request.user, request.data)
+
         # Log activity
         log_activity(
             organization=request.user.organization,
@@ -256,11 +207,6 @@ def conversation_replies(request, conversation_id):
             action_type='conversation_replied',
             content_object=conversation,
             title=conversation.title
-        )
-        
-        # Update reply count
-        Conversation.objects.filter(id=conversation_id).update(
-            reply_count=F('reply_count') + 1
         )
         
         return Response({
@@ -318,63 +264,77 @@ def conversation_detail(request, conversation_id):
             })
         
         elif request.method == 'PUT':
-            if conversation.author != request.user:
-                return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
-            
-            from .models import ConversationEditHistory
-            
-            # Track changes
-            if 'title' in request.data and request.data['title'] != conversation.title:
-                ConversationEditHistory.objects.create(
-                    conversation=conversation,
-                    edited_by=request.user,
-                    field_changed='title',
-                    old_value=conversation.title,
-                    new_value=request.data['title']
-                )
-                conversation.title = request.data['title']
-            
-            if 'content' in request.data and request.data['content'] != conversation.content:
-                ConversationEditHistory.objects.create(
-                    conversation=conversation,
-                    edited_by=request.user,
-                    field_changed='content',
-                    old_value=conversation.content,
-                    new_value=request.data['content']
-                )
-                conversation.content = request.data['content']
-            
-            if 'why_this_matters' in request.data:
-                conversation.why_this_matters = request.data['why_this_matters']
-            
-            if 'status_label' in request.data:
-                conversation.status_label = request.data['status_label']
-            
-            if 'context_reason' in request.data:
-                conversation.context_reason = request.data['context_reason']
-            
-            if 'key_takeaway' in request.data:
-                conversation.key_takeaway = request.data['key_takeaway']
-            
-            if 'emotional_context' in request.data:
-                conversation.emotional_context = request.data['emotional_context']
-            
-            if 'is_draft' in request.data:
-                conversation.is_draft = request.data['is_draft']
-                if request.data['is_draft']:
-                    conversation.draft_saved_at = timezone.now()
-                else:
-                    conversation.draft_saved_at = None
-            
-            conversation.save()
-            
-            # Recalculate memory health
-            from .memory_health import calculate_memory_health_score
-            conversation.memory_health_score = calculate_memory_health_score(conversation)
-            conversation.save()
-            
-            return Response({'message': 'Updated'})
-        
+            with transaction.atomic():
+                conversation = Conversation.objects.select_for_update().get(pk=conversation.pk)
+                if conversation.author != request.user:
+                    return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
+
+                from .models import ConversationEditHistory
+
+                # Track changes
+                if 'title' in request.data and request.data['title'] != conversation.title:
+                    ConversationEditHistory.objects.create(
+                        conversation=conversation,
+                        edited_by=request.user,
+                        field_changed='title',
+                        old_value=conversation.title,
+                        new_value=request.data['title']
+                    )
+                    conversation.title = request.data['title']
+
+                if 'content' in request.data and request.data['content'] != conversation.content:
+                    ConversationEditHistory.objects.create(
+                        conversation=conversation,
+                        edited_by=request.user,
+                        field_changed='content',
+                        old_value=conversation.content,
+                        new_value=request.data['content']
+                    )
+                    conversation.content = request.data['content']
+
+                if 'why_this_matters' in request.data:
+                    conversation.why_this_matters = request.data['why_this_matters']
+
+                if 'status_label' in request.data:
+                    conversation.status_label = request.data['status_label']
+
+                if 'context_reason' in request.data:
+                    conversation.context_reason = request.data['context_reason']
+
+                if 'key_takeaway' in request.data:
+                    conversation.key_takeaway = request.data['key_takeaway']
+
+                if 'emotional_context' in request.data:
+                    conversation.emotional_context = request.data['emotional_context']
+
+                was_draft = conversation.is_draft
+                if 'is_draft' in request.data:
+                    conversation.is_draft = request.data['is_draft']
+                    if request.data['is_draft']:
+                        conversation.draft_saved_at = timezone.now()
+                    else:
+                        conversation.draft_saved_at = None
+
+                conversation.save()
+                if 'content' in request.data or was_draft:
+                    sync_conversation_mentions(conversation, request.user, assign_tags=was_draft)
+                if was_draft and not conversation.is_draft:
+                    log_activity(
+                        organization=request.user.organization,
+                        actor=request.user,
+                        action_type='conversation_created',
+                        content_object=conversation,
+                        title=conversation.title,
+                        post_type=conversation.post_type,
+                    )
+
+                # Recalculate memory health
+                from .memory_health import calculate_memory_health_score
+                conversation.memory_health_score = calculate_memory_health_score(conversation)
+                conversation.save()
+
+                return Response({'message': 'Updated'})
+
         elif request.method == 'DELETE':
             if conversation.author != request.user:
                 return Response({'error': 'Not authorized'}, status=status.HTTP_403_FORBIDDEN)
@@ -386,46 +346,31 @@ def conversation_detail(request, conversation_id):
         return Response({'error': 'Conversation not found'}, 
                        status=status.HTTP_404_NOT_FOUND)
 
-@csrf_exempt
 @api_view(['GET'])
+@permission_classes([IsAuthenticated])
 def users_list(request):
-    """Get list of users for @mention autocomplete"""
-    # Get organization from user or use default
-    if request.user and request.user.is_authenticated:
-        org = request.user.organization
-    else:
-        from apps.organizations.models import Organization
-        org = Organization.objects.first()
-    
-    if not org:
-        return Response([])
-    
-    users = User.objects.filter(
-        organization=org,
-        is_active=True
-    ).values('id', 'username', 'full_name')[:20]
-    
-    return Response(list(users))
+    """Find active workspace members for mention autocomplete."""
+    users = User.objects.filter(organization_id=request.user.organization_id, is_active=True)
+    query = request.query_params.get('q', '').strip()[:150]
+    for word in query.split():
+        users = users.filter(
+            Q(username__icontains=word) | Q(full_name__icontains=word)
+            | Q(first_name__icontains=word) | Q(last_name__icontains=word)
+        )
+    users = users.order_by('full_name', 'username').only('username', 'full_name', 'first_name', 'last_name')[:20]
+    return Response([{'id': user.id, 'username': user.username, 'full_name': user.get_full_name()} for user in users])
 
-@csrf_exempt
+
 @api_view(['GET'])
+@permission_classes([IsAuthenticated])
 def tags_list(request):
-    """Get list of tags for #tag autocomplete"""
-    # Get organization from user or use default
-    if request.user and request.user.is_authenticated:
-        org = request.user.organization
-    else:
-        from apps.organizations.models import Organization
-        org = Organization.objects.first()
-    
-    if not org:
-        return Response([])
-    
-    tags = Tag.objects.filter(
-        organization=org
-    ).values('id', 'name', 'color', 'usage_count')[:50]
-    
-    return Response(list(tags))
+    """Find workspace tags for hashtag autocomplete."""
+    tags = Tag.objects.filter(organization_id=request.user.organization_id)
+    query = request.query_params.get('q', '').strip()[:50]
+    if query:
+        tags = tags.filter(name__icontains=query)
+    return Response(list(tags.order_by('-usage_count', 'name').values('id', 'name', 'color', 'usage_count')[:50]))
+
 
 @api_view(['GET'])
 def tag_conversations(request, tag_name):

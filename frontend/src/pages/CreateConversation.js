@@ -126,6 +126,7 @@ function CreateConversation() {
               onChange={(value) => setFormData((prev) => ({ ...prev, content: value }))}
               placeholder="Add context, constraints, and what input you need."
               darkMode={darkMode}
+              enableMentions
             />
           </div>
 

@@ -74,6 +74,7 @@ class User(AbstractUser):
     task_notifications = models.BooleanField(default=True)
     goal_notifications = models.BooleanField(default=True)
     meeting_notifications = models.BooleanField(default=True)
+    workspace_activity_notifications = models.BooleanField(default=False)
     digest_frequency = models.CharField(
         max_length=20,
         choices=[
@@ -83,8 +84,6 @@ class User(AbstractUser):
             ('weekly', 'Weekly'),
             ('never', 'Never')
         ],
-        # Real-time so each notification is emailed immediately via the synchronous
-        # path. Digest frequencies remain available as an opt-in for batched email.
         default='realtime'
     )
     marketing_opt_in = models.BooleanField(default=False, db_index=True)

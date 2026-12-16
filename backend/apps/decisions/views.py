@@ -1,6 +1,6 @@
 import logging
 
-from rest_framework import status
+from rest_framework import serializers, status
 from rest_framework.decorators import api_view
 from rest_framework.response import Response
 from django.db import transaction
@@ -588,7 +588,7 @@ def decision_detail(request, decision_id):
     if request.method == 'PATCH':
         return _update_decision_text(request, decision_id, _EDITABLE_TEXT_FIELDS)
     try:
-        decision = Decision.objects.get(
+        decision = Decision.objects.select_related('conversation', 'decision_maker').get(
             id=decision_id,
             organization=request.user.organization
         )
@@ -611,11 +611,17 @@ def decision_detail(request, decision_id):
             'impact_assessment': decision.impact_assessment,
             'status': decision.status,
             'impact_level': decision.impact_level,
-            'decision_maker_name': decision.decision_maker.get_full_name() if decision.decision_maker else None,
+            'decision_maker_name': (
+                decision.decision_maker.get_full_name() or decision.decision_maker.username
+            ) if decision.decision_maker else None,
             'created_at': decision.created_at,
             'decided_at': decision.decided_at,
             'implemented_at': decision.implemented_at,
             'conversation': decision.conversation_id,
+            'conversation_source_url': (
+                decision.conversation.source_url
+                if decision.conversation and decision.conversation.source == 'github_pr' else ''
+            ),
             'confidence': confidence,
             'context_reason': decision.context_reason or '',
             'if_this_fails': decision.if_this_fails or '',
@@ -1531,6 +1537,18 @@ def implement_decision(request, decision_id):
 @api_view(['POST'])
 def convert_to_decision(request, conversation_id):
     from apps.conversations.models import Conversation
+    from apps.conversations.resolution import ConversationResolutionSerializer, resolve_conversation
+    from .models import Proposal
+
+    class ConfirmedDecisionSerializer(ConversationResolutionSerializer):
+        summary = serializers.CharField(max_length=5000)
+        rationale = serializers.CharField(max_length=5000)
+
+    confirmed = None
+    if 'summary' in request.data:
+        serializer = ConfirmedDecisionSerializer(data=request.data, context={'user': request.user})
+        serializer.is_valid(raise_exception=True)
+        confirmed = serializer.validated_data
     
     try:
         conversation = Conversation.objects.get(
@@ -1539,7 +1557,7 @@ def convert_to_decision(request, conversation_id):
         )
         
         # Check if decision already exists
-        if Decision.objects.filter(conversation=conversation).exists():
+        if not confirmed and Decision.objects.filter(conversation=conversation).exists():
             return Response({'error': 'Decision already exists for this conversation'}, 
                           status=status.HTTP_400_BAD_REQUEST)
         
@@ -1561,10 +1579,8 @@ def convert_to_decision(request, conversation_id):
         # the discussion's fault.
         rationale_unavailable = ""
         try:
-            ai_rationale = generate_decision_rationale(
-                conversation.title,
-                conversation.content,
-                strict=True,
+            ai_rationale = confirmed['rationale'] if confirmed else generate_decision_rationale(
+                conversation.title, conversation.content, strict=True,
             )
         except RationaleUnavailable as exc:
             # Still create the decision. Losing the record because an API is
@@ -1581,18 +1597,32 @@ def convert_to_decision(request, conversation_id):
             conversation = Conversation.objects.select_for_update().get(
                 id=conversation.id, organization=request.user.organization,
             )
-            if Decision.objects.filter(conversation=conversation).exists():
+            existing = Decision.objects.filter(conversation=conversation).first()
+            if existing and confirmed:
+                return Response({'error': 'This conversation already has a decision.', 'decision_id': existing.id}, status=409)
+            if existing:
                 return Response({'error': 'Decision already exists for this conversation'}, status=400)
-            # Create decision from conversation
+            if confirmed:
+                draft = Proposal.objects.filter(source_conversation=conversation, status='open').first()
+                if draft:
+                    return Response({'error': 'Review the existing decision draft.', 'draft_id': draft.id}, status=409)
+                if not conversation.is_closed:
+                    conversation = resolve_conversation(request.user, conversation.id, {
+                        'summary': confirmed['summary'],
+                        'owner_id': confirmed.get('owner_id') or request.user.id,
+                        'next_steps': conversation.next_steps,
+                    })
+            approved = bool(confirmed and request.user.can_approve_decisions)
             decision = Decision.objects.create(
                 organization=request.user.organization,
                 conversation=conversation,
                 title=conversation.title,
-                description=conversation.content,
+                description=confirmed['summary'] if confirmed else conversation.content,
                 rationale=ai_rationale,
                 impact_level=request.data.get('impact_level', 'medium'),
-                decision_maker=request.user,
-                status='proposed'
+                decision_maker_id=(confirmed.get('owner_id') or request.user.id) if confirmed else request.user.id,
+                status='approved' if approved else 'proposed',
+                decided_at=timezone.now() if approved else None,
             )
 
         log_activity(

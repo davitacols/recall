@@ -554,7 +554,7 @@ def team(request):
     """Get all team members in the user's organization"""
     organization = request.user.organization
     users = User.objects.filter(organization=organization).values(
-        'id', 'username', 'email', 'full_name', 'role'
+        'id', 'username', 'email', 'full_name', 'role', 'is_active'
     )
     return Response(list(users))
 

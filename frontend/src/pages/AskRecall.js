@@ -356,6 +356,7 @@ export default function AskRecall() {
                 ...t,
                 pending: false,
                 answer,
+                answerCitation: data.answer_citation,
                 sources,
                 nextActions: normalizeActions(data),
                 confidence: normalizeConfidence(data.confidence),
@@ -691,6 +692,22 @@ export default function AskRecall() {
   );
 }
 
+function CitedAnswer({ answer, citation, sources }) {
+  if (citation?.url?.startsWith("/decisions/")) {
+    return <>{answer} <Link to={citation.url}>See decision rationale</Link></>;
+  }
+
+  // Link source titles quoted in an answer to the matching workspace record.
+  const links = new Map(sources.filter((source) => /^\/(?!\/)/.test(source.url || "") && source.title)
+    .map((source) => [source.title, source.url]));
+  if (!links.size) return answer;
+  const titles = [...links.keys()].map(escapeRegExp).join("|");
+  const parts = answer.split(new RegExp(`["“](${titles})["”]`, "g"));
+  return parts.map((part, index) => index % 2
+    ? <Link key={index} to={links.get(part)}>{part}</Link>
+    : part);
+}
+
 function AssistantTurn({ turn, canExecute, executing, onExecute, onFollowUp, onRetry, onSave }) {
   const [copied, setCopied] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -741,7 +758,9 @@ function AssistantTurn({ turn, canExecute, executing, onExecute, onFollowUp, onR
         </div>
       ) : (
         <>
-          <p className="ar-answer">{turn.answer || "No answer was returned."}</p>
+          <p className="ar-answer">
+            <CitedAnswer answer={turn.answer || "No answer was returned."} citation={turn.answerCitation} sources={sources} />
+          </p>
 
           {turn.involved && turn.involved.length ? (
             <div className="ar-involved">

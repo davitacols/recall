@@ -240,3 +240,7 @@
 .record-editor-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem; }
 .record-editor-format { border-inline-start: 1px solid var(--app-border); padding-inline-start: .45rem; margin-inline-start: .2rem; }
 .record-editor-format button:hover { background: var(--app-surface-alt); color: var(--app-text); }
+
+.memory-page .memory-grid.memory-grid--collapsed { grid-template-columns: minmax(0, 1fr); }
+.first-decision-paths { margin-block: 16px; }
+.first-decision-paths p { max-width: 48ch; color: var(--app-muted); }

@@ -55,6 +55,32 @@ class AGICopilotContractTests(TestCase):
         service.assert_not_called()
 
     @patch("apps.knowledge.ai_intelligence.check_rate_limit", return_value=True)
+    @patch("apps.knowledge.ai_intelligence._build_chief_of_staff_plan", return_value={})
+    @patch("apps.knowledge.ai_intelligence.get_search_engine")
+    @patch("apps.knowledge.ai_intelligence._generate_llm_copilot_answer")
+    def test_named_decision_why_cites_the_record_and_reports_missing_rationale(
+        self, provider, get_search_engine, _build_plan, _rate_limit,
+    ):
+        decision = Decision.objects.create(
+            organization=self.org, title="Pilot handoff", description="Handoff on Monday.", decision_maker=self.user,
+        )
+        get_search_engine.return_value.search.return_value = {
+            "total": 1, "decisions": [{"id": decision.pk, "title": decision.title}],
+        }
+        payload = {"query": 'Why did we choose "Pilot handoff"?'}
+        response = self.client.post("/api/knowledge/ai/copilot/", payload, format="json")
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertIn("Reason not recorded", response.data["answer"])
+        self.assertEqual(response.data["answer_citation"]["url"], f"/decisions/{decision.pk}#why")
+        Decision.objects.filter(pk=decision.pk).update(rationale="<p>Support is on duty on Mondays.</p>")
+        get_search_engine.return_value.search.return_value = {"total": 0}
+        response = self.client.post("/api/knowledge/ai/copilot/", {"query": f"Why did we choose DEC-{decision.pk}?"}, format="json")
+        self.assertIn("Support is on duty on Mondays.", response.data["answer"])
+        self.assertEqual(response.data["answer_citation"]["title"], decision.title)
+        provider.assert_not_called()
+
+    @patch("apps.knowledge.ai_intelligence.check_rate_limit", return_value=True)
     @patch("apps.knowledge.ai_intelligence._build_chief_of_staff_plan")
     @patch("apps.knowledge.ai_intelligence.get_search_engine")
     @patch("apps.knowledge.ai_intelligence._generate_llm_copilot_answer", return_value=None)

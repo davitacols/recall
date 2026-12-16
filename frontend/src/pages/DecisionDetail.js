@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import RichText from "../components/RichText";
+import { buildAskRecallPath } from "../utils/askRecall";
 import RecordTextEditor from "../components/RecordTextEditor";
 import {
   ArrowRightIcon,
@@ -32,6 +33,9 @@ import {
 } from "../components/atlas";
 import { useAgentContextHint, useAgentDock } from "../components/AgentDock";
 import RecordPageHeader from "../components/RecordPageHeader";
+import RecordDetailsToggle from "../components/RecordDetailsToggle";
+import ContextPanel from "../components/ContextPanel";
+import QuickLink from "../components/QuickLink";
 import GitHubPRPicker from "../components/integrations/GitHubPRPicker";
 import "./DecisionDetail.css";
 
@@ -120,11 +124,14 @@ function isOverdue(p) {
 
 export default function DecisionDetail() {
   const { id } = useParams();
+  const { hash, search } = useLocation();
   const navigate = useNavigate();
   const toast = useToast?.() || { success: () => {}, error: () => {} };
   const agentDock = useAgentDock();
 
   const [decision, setDecision] = useState(null);
+  const [detailsOpen, setDetailsOpen] = useState(true);
+  const [contextRefresh, setContextRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [tab, setTab] = useState("overview");
@@ -235,6 +242,11 @@ This cannot be undone.`)) {
     editingDesc, descDraft, setDescDraft, savingDesc, descError,
     startEditDesc, cancelEditDesc, saveDesc,
   };
+
+  useEffect(() => {
+    if (hash !== "#why" || !decision || tab !== "overview") return;
+    document.getElementById("why")?.scrollIntoView({ block: "center" });
+  }, [decision, hash, tab]);
 
   const why = {
     hasWhy, editingWhy, whyDraft, setWhyDraft, savingWhy, whyError,
@@ -475,11 +487,17 @@ This cannot be undone.`)) {
                 Ask Agent
               </Button>
               <StatusSelect status={decision.status} onChange={handleStatusChange} />
+              <RecordDetailsToggle open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)} controls="decision-context" />
             </>
           }
           tabs={<Tabs tabs={tabs} value={tab} onChange={setTab} />}
         />
 
+        {new URLSearchParams(search).get("first") === "1" && (
+          <p className="record-note">
+            <Link to={buildAskRecallPath(`What did we decide in DEC-${decision.id}?`)}>Find this decision with Ask Recall</Link>
+          </p>
+        )}
         {/* Drift headline — always visible across tabs to keep moat features front-and-center */}
         {predictions.length > 0 ? <DriftHeadline band={headlineBand} drift={drift} /> : null}
         {overdueCount > 0 ? (
@@ -498,7 +516,7 @@ This cannot be undone.`)) {
         ) : null}
       </div>
 
-      <div className="di-grid memory-grid" style={{ marginTop: 18 }}>
+      <div className={detailsOpen ? "di-grid memory-grid" : "di-grid memory-grid memory-grid--collapsed"} style={{ marginTop: 18 }}>
         <section style={{ minWidth: 0 }}>
           {tab === "overview" ? (
             <OverviewTab decision={decision} predictions={predictions} retros={retros} why={why} description={description} />
@@ -538,8 +556,13 @@ This cannot be undone.`)) {
           ) : null}
         </section>
 
-        <aside className="di-side memory-rail" aria-label="Decision context">
-          <DetailCard decision={decision} />
+        <aside id="decision-context" hidden={!detailsOpen} className="di-side memory-rail" aria-label="Decision context">
+          <DetailCard decision={decision} onOpenOutcomes={() => setTab("predictions")} />
+          <div className="record-actions">
+            <QuickLink sourceType="decisions.decision" sourceId={id} onLinked={() => setContextRefresh((value) => value + 1)} />
+            <Button size="sm" appearance="subtle" onClick={() => setTab("pulls")}>Pull requests</Button>
+          </div>
+          <ContextPanel key={id} contentType="decisions.decision" objectId={id} refreshKey={contextRefresh} />
           <details className="memory-article-tools">
             <summary>Decision actions</summary>
             <Button appearance="danger" size="sm" onClick={handleDelete}>Delete decision</Button>
@@ -1398,7 +1421,8 @@ function AddRetrospectiveForm({ onSubmit, onCancel, busy }) {
 
 // ─── side panel ─────────────────────────────────────────────────────────────
 
-function DetailCard({ decision }) {
+function DetailCard({ decision, onOpenOutcomes }) {
+  const conversationId = decision.conversation_id || decision.conversation;
   return (
     <div className="di-detail">
       <h2 className="di-detail-title">Decision details</h2>
@@ -1408,14 +1432,18 @@ function DetailCard({ decision }) {
             <Avatar size="sm" name={decision.decision_maker.full_name || decision.decision_maker_name || ""} />
             <span>{decision.decision_maker.full_name || decision.decision_maker_name || decision.decision_maker.email || "—"}</span>
           </span>
-        ) : "—"
+        ) : decision.decision_maker_name || "—"
       } />
       {decision.confidence_level ? (
         <DetailRow label="Confidence" value={<span>{decision.confidence_level}%</span>} />
       ) : null}
       <DetailRow label="Created" value={formatDate(decision.created_at)} />
+      <DetailRow label="Activity" value={<Button appearance="link" onClick={onOpenOutcomes}>Outcome checks</Button>} />
       {decision.project_name && <DetailRow label="Project" value={decision.project_name} />}
-      {decision.conversation_id && <DetailRow label="Discussion" value={<Link to={`/conversations/${decision.conversation_id}`}>Open source</Link>} />}
+      {conversationId && <DetailRow label="Discussion" value={<Link to={`/conversations/${conversationId}`}>Open source</Link>} />}
+      {/^https:\/\/github\.com\/[^/]+\/[^/]+\/pull\/\d+(?:[/?#]|$)/i.test(decision.conversation_source_url || "") && (
+        <DetailRow label="Source pull request" value={<a href={decision.conversation_source_url} target="_blank" rel="noreferrer">View on GitHub</a>} />
+      )}
       {Array.isArray(decision.stakeholders) && decision.stakeholders.length ? (
         <div style={{ marginTop: 12 }}>
           <p className="di-detail-label">Stakeholders</p>

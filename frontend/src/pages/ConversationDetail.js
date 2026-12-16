@@ -4,7 +4,6 @@ import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowDownTrayIcon,
   ArrowLeftIcon,
-  ArrowPathIcon,
   ChatBubbleLeftIcon,
   ChatBubbleLeftRightIcon,
   CheckCircleIcon,
@@ -21,7 +20,7 @@ import {
   TrashIcon,
 } from "@heroicons/react/24/outline";
 import { StarIcon as StarSolidIcon } from "@heroicons/react/24/solid";
-import { PanelRightClose, PanelRightOpen } from "lucide-react";
+import RecordDetailsToggle from "../components/RecordDetailsToggle";
 import { useToast } from "../components/Toast";
 import { Avatar } from "../components/atlas";
 import api from "../services/api";
@@ -151,6 +150,10 @@ export default function ConversationDetail() {
   const [conversation, setConversation] = useState(null);
   const [resolutionOpen, setResolutionOpen] = useState(false);
   const [resolutionSummary, setResolutionSummary] = useState("");
+  const [recordDecision, setRecordDecision] = useState(false);
+  const [decisionRationale, setDecisionRationale] = useState("");
+  const [decisionOwner, setDecisionOwner] = useState("");
+  const [workspaceMembers, setWorkspaceMembers] = useState([]);
   const [resolving, setResolving] = useState(false);
   const [resolutionError, setResolutionError] = useState("");
   const [contextRefresh, setContextRefresh] = useState(0);
@@ -185,7 +188,6 @@ export default function ConversationDetail() {
   const [savingPost, setSavingPost] = useState(false);
   const [deletingPost, setDeletingPost] = useState(false);
   const [reactionLoading, setReactionLoading] = useState(false);
-  const [converting, setConverting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [bookmark, setBookmark] = useState({ on: false, id: null, loading: false });
 
@@ -372,58 +374,57 @@ export default function ConversationDetail() {
     }
   };
 
-  const handleConvertToDecision = async () => {
-    setConverting(true);
-    try {
-      // Was POST /api/decisions/, which copied the title and body across and
-      // left rationale empty — 54% of recorded decisions had no "why", which is
-      // the one field this product exists to keep. The convert endpoint links
-      // the conversation, refuses to create a duplicate, and extracts the
-      // reasoning from the discussion.
-      const res = await api.post(`/api/decisions/convert/${id}/`);
-      const hasWhy = Boolean(res.data?.rationale);
-      // Three outcomes, not two. "The discussion stated no reason" is a
-      // finding about the source; "nothing could examine it" is a finding
-      // about us, and saying the first when the second is true blames the
-      // team for an unpaid bill.
-      if (hasWhy) {
-        addToast("Decision recorded, with the reasoning captured", "success");
-      } else if (res.data?.rationale_unavailable) {
-        addToast(
-          "Decision recorded. The reasoning could not be read — write it yourself below.",
-          "info"
-        );
-      } else {
-        addToast(
-          "Decision recorded. The discussion gave no reason, so add one below.",
-          "info"
-        );
-      }
-      // Land with the editor open when there is no why. Otherwise the gap is
-      // announced and then left several clicks away, which is how it stays
-      // a gap.
-      navigate(`/decisions/${res.data.id}${hasWhy ? "" : "?focus=rationale"}`);
-    } catch (e) {
-      const detail = e?.response?.data?.error;
-      addToast(detail || "Failed to convert to decision", "error");
-    } finally {
-      setConverting(false);
-    }
+  const openResolution = (asDecision) => {
+    setRecordDecision(asDecision);
+    setResolutionSummary(conversation.closure_summary || "");
+    setDecisionRationale("");
+    setDecisionOwner(String(conversation.owner?.id || conversation.owner_id || ""));
+    setResolutionError("");
+    setResolutionOpen(true);
   };
+
+  useEffect(() => {
+    if (!resolutionOpen) return;
+    let active = true;
+    api.get("/api/auth/team/").then(({ data }) => {
+      if (active) setWorkspaceMembers(Array.isArray(data) ? data : data?.results || []);
+    }).catch(() => {
+      if (active) setWorkspaceMembers([]);
+    });
+    return () => { active = false; };
+  }, [resolutionOpen]);
 
   const handleResolve = async (event) => {
     event.preventDefault();
-    if (!resolutionSummary.trim() || resolving) return;
+    const summary = resolutionSummary.trim();
+    const rationale = decisionRationale.trim();
+    if (!summary || resolving || (recordDecision && !rationale)) return;
     setResolving(true);
     setResolutionError("");
     try {
-      const { data } = await api.post(`/api/recall/conversations/${id}/close/`, { summary: resolutionSummary.trim() });
+      if (recordDecision) {
+        const { data } = await api.post(`/api/decisions/convert/${id}/`, {
+          summary, rationale, ...(decisionOwner ? { owner_id: Number(decisionOwner) } : {}),
+        });
+        addToast(data.status === "proposed" ? "Decision recorded for review" : "Decision recorded", "success");
+        navigate(`/decisions/${data.id}${conversation.source === "github_pr" ? "?first=1" : ""}`);
+        return;
+      }
+      const { data } = await api.post(`/api/recall/conversations/${id}/close/`, { summary, next_steps: conversation.next_steps || "" });
       setConversation((current) => ({ ...current, ...data }));
       setResolutionOpen(false);
-      setResolutionSummary("");
       addToast("Conversation resolved", "success");
     } catch (error) {
-      setResolutionError(error.response?.data?.summary?.[0] || "Could not save the resolution. Try again.");
+      const data = error.response?.data;
+      if (data?.decision_id) {
+        navigate(`/decisions/${data.decision_id}`);
+        return;
+      }
+      if (data?.draft_id) {
+        navigate(`/proposals#draft-${data.draft_id}`);
+        return;
+      }
+      setResolutionError(data?.summary?.[0] || data?.rationale?.[0] || data?.owner_id?.[0] || data?.error || "Could not save the outcome. Try again.");
     } finally {
       setResolving(false);
     }
@@ -544,13 +545,12 @@ export default function ConversationDetail() {
               <CheckCircleIcon /> Review decision draft
             </Link>
           ) : (
-            <button type="button" className="cd-btn cd-btn-primary" onClick={handleConvertToDecision} disabled={converting}>
-              {converting ? <ArrowPathIcon style={{ animation: "cd-spin 1s linear infinite" }} /> : <CheckCircleIcon />}
-              {converting ? "Converting…" : "Convert to decision"}
+            <button type="button" className="cd-btn cd-btn-primary" onClick={() => openResolution(true)}>
+              <CheckCircleIcon /> Record decision
             </button>
           )}
           {!conversation.is_closed && !conversation.is_archived && !conversation.is_draft && !isEditingPost && (
-            <button type="button" className="cd-btn" onClick={() => { setResolutionError(""); setResolutionOpen(true); }}>
+            <button type="button" className="cd-btn" onClick={() => openResolution(false)}>
               Resolve conversation
             </button>
           )}
@@ -585,16 +585,8 @@ export default function ConversationDetail() {
               </>
             )
           ) : null}
-          <button
-            type="button"
-            className="cd-btn cd-details-toggle"
-            aria-controls="conversation-context"
-            aria-expanded={detailsOpen}
-            onClick={() => setDetailsOpen((open) => !open)}
-          >
-            {detailsOpen ? <PanelRightClose aria-hidden="true" /> : <PanelRightOpen aria-hidden="true" />}
-            {detailsOpen ? "Hide details" : "Show details"}
-          </button>
+          <RecordDetailsToggle open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)}
+            controls="conversation-context" className="cd-btn cd-details-toggle" />
         </div>
       </header>
 
@@ -604,9 +596,10 @@ export default function ConversationDetail() {
           <Dialog.Panel className="record-dialog-panel">
             <div className="record-dialog-header">
               <div>
-                <Dialog.Title>Resolve conversation</Dialog.Title>
+                <Dialog.Title>{recordDecision ? "Record decision" : "Resolve conversation"}</Dialog.Title>
                 <Dialog.Description>
-                  {conversation.decision_drafting_enabled && !decisionId
+                  {recordDecision ? "Confirm what was decided and why. The decision will link back to this discussion."
+                    : conversation.decision_drafting_enabled && !decisionId
                     ? "Knoledgr will look for an agreed decision in the resolution and draft it for review."
                     : "Record the outcome of this discussion."}
                 </Dialog.Description>
@@ -615,16 +608,44 @@ export default function ConversationDetail() {
             <form onSubmit={handleResolve}>
               <div className="record-dialog-fields">
                 <label>
-                  Resolution
+                  {recordDecision ? "Outcome" : "Resolution"}
                   <textarea className="atlas-input" rows={5} required maxLength={5000} disabled={resolving}
                     value={resolutionSummary} onChange={(event) => setResolutionSummary(event.target.value)} />
                 </label>
+                {!decisionId && !openDraft && (
+                  <label>
+                    <span><input type="checkbox" checked={recordDecision} disabled={resolving}
+                      onChange={(event) => setRecordDecision(event.target.checked)} /> Record as a decision</span>
+                  </label>
+                )}
+                {recordDecision && (
+                  <>
+                    <label>
+                      Rationale
+                      <textarea className="atlas-input" rows={3} required maxLength={5000} disabled={resolving}
+                        value={decisionRationale} onChange={(event) => setDecisionRationale(event.target.value)} />
+                    </label>
+                    <label>
+                      Owner
+                      <select className="atlas-input" value={decisionOwner} disabled={resolving}
+                        onChange={(event) => setDecisionOwner(event.target.value)}>
+                        <option value="">Me</option>
+                        {workspaceMembers.filter((member) => (member.id || member.user_id) && member.is_active !== false)
+                          .map((member) => (
+                            <option key={member.id || member.user_id} value={member.id || member.user_id}>
+                              {member.full_name || member.name || member.username || member.email}
+                            </option>
+                          ))}
+                      </select>
+                    </label>
+                  </>
+                )}
                 {resolutionError && <p role="alert">{resolutionError}</p>}
               </div>
               <div className="record-dialog-footer">
                 <button type="button" className="cd-btn" disabled={resolving} onClick={() => setResolutionOpen(false)}>Cancel</button>
-                <button type="submit" className="cd-btn cd-btn-primary" disabled={resolving || !resolutionSummary.trim()}>
-                  {resolving ? "Saving…" : "Save resolution"}
+                <button type="submit" className="cd-btn cd-btn-primary" disabled={resolving || !resolutionSummary.trim() || (recordDecision && !decisionRationale.trim())}>
+                  {resolving ? "Saving…" : recordDecision ? "Record decision" : "Save resolution"}
                 </button>
               </div>
             </form>
@@ -714,6 +735,7 @@ export default function ConversationDetail() {
             <dl className="record-metadata">
               <div><dt>Created</dt><dd>{createdLabel}</dd></div>
               {updatedLabel !== createdLabel && <div><dt>Updated</dt><dd>{updatedLabel}</dd></div>}
+              <div><dt>Activity</dt><dd><a href="#conversation-replies">Replies ({replyCount})</a></dd></div>
             </dl>
             <QuickLink
               sourceType="conversations.conversation"

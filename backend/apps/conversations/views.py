@@ -75,6 +75,8 @@ def conversations(request):
         post_type = request.GET.get('type')
         if post_type:
             queryset = queryset.filter(post_type=post_type)
+        if request.GET.get('source') == Conversation.SOURCE_GITHUB_PR:
+            queryset = queryset.filter(source=Conversation.SOURCE_GITHUB_PR)
         
         paginator = ConversationPagination()
         page = paginator.paginate_queryset(queryset, request)

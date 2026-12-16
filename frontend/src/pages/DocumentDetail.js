@@ -8,6 +8,9 @@ import {
 } from "@heroicons/react/24/outline";
 import { useToast } from "../components/Toast";
 import RecordPageHeader from "../components/RecordPageHeader";
+import RecordDetailsToggle from "../components/RecordDetailsToggle";
+import ContextPanel from "../components/ContextPanel";
+import QuickLink from "../components/QuickLink";
 import "../components/RecordSidebar.css";
 import RichText from "../components/RichText";
 import RecordTextEditor from "../components/RecordTextEditor";
@@ -48,6 +51,8 @@ export default function DocumentDetail() {
   const [postingComment, setPostingComment] = useState(false);
   const [commentError, setCommentError] = useState("");
   const [newComment, setNewComment] = useState("");
+  const [detailsOpen, setDetailsOpen] = useState(true);
+  const [contextRefresh, setContextRefresh] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [editing, setEditing] = useState(false);
@@ -262,29 +267,32 @@ export default function DocumentDetail() {
           </span>
         }
         actions={
-          editing ? (
-            <>
-              <Button appearance="subtle" onClick={() => setEditing(false)}>Cancel</Button>
-              <Button appearance="primary" onClick={handleSave} isDisabled={busy}>{busy ? "Saving…" : "Save"}</Button>
-            </>
-          ) : (
-            <>
-              {headings.length > 0 && <a className="atlas-btn atlas-btn--subtle memory-open-context" href="#page-outline">On this page</a>}
-              <Button appearance="subtle" onClick={sharePage} iconBefore={<ShareIcon style={{ width: 14, height: 14 }} />}>Copy link</Button>
-              <Button appearance="subtle" iconBefore={<ArrowDownTrayIcon style={{ width: 14, height: 14 }} />} onClick={handleExportPDF}>
-                Export PDF
-              </Button>
-              <Button appearance="primary" iconBefore={<PencilIcon style={{ width: 14, height: 14 }} />} onClick={() => setEditing(true)}>
-                Edit
-              </Button>
-            </>
-          )
+          <>
+            {editing ? (
+              <>
+                <Button appearance="subtle" onClick={() => setEditing(false)}>Cancel</Button>
+                <Button appearance="primary" onClick={handleSave} isDisabled={busy}>{busy ? "Saving…" : "Save"}</Button>
+              </>
+            ) : (
+              <>
+                {detailsOpen && headings.length > 0 && <a className="atlas-btn atlas-btn--subtle memory-open-context" href="#page-outline">On this page</a>}
+                <Button appearance="subtle" onClick={sharePage} iconBefore={<ShareIcon style={{ width: 14, height: 14 }} />}>Copy link</Button>
+                <Button appearance="subtle" iconBefore={<ArrowDownTrayIcon style={{ width: 14, height: 14 }} />} onClick={handleExportPDF}>
+                  Export PDF
+                </Button>
+                <Button appearance="primary" iconBefore={<PencilIcon style={{ width: 14, height: 14 }} />} onClick={() => setEditing(true)}>
+                  Edit
+                </Button>
+              </>
+            )}
+            <RecordDetailsToggle open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)} controls="page-context" />
+          </>
         }
       />
 
       {error ? <SectionMessage tone="error" style={{ marginTop: 16 }}>{error}</SectionMessage> : null}
 
-      <div className="memory-grid">
+      <div className={detailsOpen ? "memory-grid" : "memory-grid memory-grid--collapsed"}>
         <article className="memory-reader">
           {editing ? (
             <form onSubmit={handleSave} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -367,7 +375,7 @@ export default function DocumentDetail() {
           </section>
         </article>
 
-        <aside className="memory-rail" aria-label="Page context">
+        <aside id="page-context" hidden={!detailsOpen} className="memory-rail" aria-label="Page context">
           {headings.length > 0 && (
             <section id="page-outline">
               <h2>On this page</h2>
@@ -386,11 +394,14 @@ export default function DocumentDetail() {
             <dl className="record-metadata">
               <div><dt>Type</dt><dd><Lozenge>{doc.document_type || "other"}</Lozenge></dd></div>
               <div><dt>Created</dt><dd>{formatDate(doc.created_at)}</dd></div>
+              <div><dt>Activity</dt><dd><a href="#page-comments">Comments ({comments.length})</a></dd></div>
               {Array.isArray(doc.tags) && doc.tags.length > 0 && (
                 <div><dt>Tags</dt><dd className="record-tags">{doc.tags.map((tag) => <span key={tag}>{tag}</span>)}</dd></div>
               )}
             </dl>
           </section>
+          <QuickLink sourceType="business.document" sourceId={id} onLinked={() => setContextRefresh((value) => value + 1)} />
+          <ContextPanel key={id} contentType="business.document" objectId={id} refreshKey={contextRefresh} />
           <details className="memory-article-tools">
             <summary>Page actions</summary>
             <Button appearance="danger" size="sm" iconBefore={<TrashIcon style={{ width: 12, height: 12 }} />} onClick={handleDelete}>

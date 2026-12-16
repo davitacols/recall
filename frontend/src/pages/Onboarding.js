@@ -11,6 +11,7 @@ import {
   SparklesIcon,
 } from "@heroicons/react/24/outline";
 import api from "../services/api";
+import FirstDecisionPaths from "../components/FirstDecisionPaths";
 import {
   Button,
   EmptyState,
@@ -124,6 +125,8 @@ export default function Onboarding() {
         }
         style={{ padding: "24px 0 0", background: "transparent" }}
       />
+
+      <FirstDecisionPaths />
 
       {error ? <SectionMessage tone="error" style={{ marginTop: 16 }}>{error}</SectionMessage> : null}
 

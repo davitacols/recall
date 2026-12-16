@@ -42,6 +42,42 @@ class ConvertDegradationTests(TestCase):
     def url(self):
         return f"/api/decisions/convert/{self.conversation.id}/"
 
+    @patch(TARGET)
+    def test_confirmed_outcome_resolves_and_records_once_without_ai(self, provider):
+        owner = User.objects.create_user(username="decision_owner", organization=self.org)
+        data = {"summary": "Add jitter to retries.", "rationale": "Avoid synchronized retry traffic.", "owner_id": owner.pk}
+        response = self.client.post(self.url(), data, format="json")
+
+        self.assertEqual(response.status_code, 201, response.data)
+        decision = Decision.objects.get(conversation=self.conversation)
+        self.conversation.refresh_from_db()
+        self.assertTrue(self.conversation.is_closed)
+        self.assertEqual(self.conversation.closure_summary, decision.description)
+        self.assertEqual(decision.description, data["summary"])
+        self.assertEqual(decision.rationale, data["rationale"])
+        self.assertEqual(decision.decision_maker_id, owner.pk)
+        self.assertEqual(decision.status, "approved")
+        retry = self.client.post(self.url(), data, format="json")
+        self.assertEqual(retry.status_code, 409)
+        self.assertEqual(retry.data["decision_id"], decision.pk)
+        provider.assert_not_called()
+
+    def test_recording_an_outcome_respects_approval_permissions(self):
+        self.user.role = "member"
+        self.user.save(update_fields=["role"])
+        response = self.client.post(self.url(), {"summary": "Add jitter.", "rationale": "Reduce contention."}, format="json")
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data["status"], "proposed")
+
+    def test_cross_workspace_owner_does_not_resolve_the_conversation(self):
+        other_org = Organization.objects.create(name="Other workspace", slug="other-workspace")
+        owner = User.objects.create_user(username="outside_owner", organization=other_org)
+        response = self.client.post(self.url(), {"summary": "Add jitter.", "rationale": "Reduce contention.", "owner_id": owner.pk}, format="json")
+        self.assertEqual(response.status_code, 400, response.data)
+        self.conversation.refresh_from_db()
+        self.assertFalse(self.conversation.is_closed)
+        self.assertFalse(Decision.objects.filter(conversation=self.conversation).exists())
+
     @patch(TARGET, return_value="Because the retry loop had no jitter.")
     def test_records_the_reasoning_when_available(self, _mock):
         response = self.client.post(self.url(), {}, format="json")

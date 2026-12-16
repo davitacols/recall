@@ -362,7 +362,7 @@ export default function GitHubIntegration() {
       return (
         <div className="gh-import is-done">
           <span className="gh-import-text">{message}</span>
-          {captured ? <Link className="gh-mini" to="/conversations">View conversations</Link> : null}
+          {captured ? <Link className="gh-mini" to="/conversations?source=github_pr">Review captures</Link> : null}
         </div>
       );
     }
@@ -373,6 +373,7 @@ export default function GitHubIntegration() {
           <span className="gh-import-text">
             {everCaptured} conversation{everCaptured === 1 ? "" : "s"} captured from this repository.
           </span>
+          <Link className="gh-mini" to="/conversations?source=github_pr">Review captures</Link>
           <button type="button" className="gh-mini gh-mini-quiet" onClick={() => startImport(repo)}>
             Check for older ones
           </button>

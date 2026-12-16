@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import api from "../services/api";
+import FirstDecisionPaths from "../components/FirstDecisionPaths";
 import "./UnifiedDashboard.css";
 
 // ─── utilities ──────────────────────────────────────────────────────────────
@@ -311,10 +312,11 @@ export default function UnifiedDashboard() {
   const isNewWorkspace = useMemo(
     () =>
       !loading &&
+      memory.decisions === 0 &&
       conversations.length === 0 &&
       timeline.length === 0 &&
       awaiting.length === 0,
-    [loading, conversations, timeline, awaiting]
+    [loading, memory.decisions, conversations, timeline, awaiting]
   );
 
   // ─── render ───────────────────────────────────────────────────────────────
@@ -334,11 +336,7 @@ export default function UnifiedDashboard() {
             {isNewWorkspace ? `Welcome, ${firstName || "there"}` : "Good decisions deserve a memory."}
           </h1>
           {isNewWorkspace ? (
-            <p className="dash-hero-summary">
-              Your workspace is empty, which is the right place to start. Connect a
-              repository and Knoledgr begins recording decisions against the pull
-              requests that implement them.
-            </p>
+            <FirstDecisionPaths />
           ) : (
             <>
               <form className="dash-ask" onSubmit={askSubmit}>
@@ -385,9 +383,9 @@ export default function UnifiedDashboard() {
             </>
           )}
         </div>
-        <div className="dash-hero-side">
-          <span className="dash-side-label">The reasoning matters.</span>
-          {!isNewWorkspace ? (
+        {!isNewWorkspace && (
+          <div className="dash-hero-side">
+            <span className="dash-side-label">The reasoning matters.</span>
             <Link
               to="/decisions"
               className="dash-memory-pulse"
@@ -397,29 +395,12 @@ export default function UnifiedDashboard() {
               <strong>{memory.whyPct === null ? "—" : `${memory.whyPct}%`}</strong>
               <span>rationale</span>
             </Link>
-          ) : null}
-          <div className="dash-hero-actions">
-            {isNewWorkspace ? (
-              <>
-                <Link to="/integrations/github" className="dash-btn dash-btn-primary">
-                  Connect GitHub
-                </Link>
-                <Link to="/decisions/new" className="dash-btn">
-                  Record a decision
-                </Link>
-              </>
-            ) : (
-              <>
-                <Link to="/decisions" className="dash-btn dash-btn-primary">
-                  Review
-                </Link>
-                <Link to="/ask" className="dash-btn">
-                  Ask Recall
-                </Link>
-              </>
-            )}
+            <div className="dash-hero-actions">
+              <Link to="/decisions" className="dash-btn dash-btn-primary">Review</Link>
+              <Link to="/ask" className="dash-btn">Ask Recall</Link>
+            </div>
           </div>
-        </div>
+        )}
       </header>
 
       {/* Stat strip — plain numbers, hairlines between. */}

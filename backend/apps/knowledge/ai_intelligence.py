@@ -23,6 +23,8 @@ from . import ai_health
 from .ai_service import AIService
 from .search_engine import get_search_engine
 
+DECISION_REFERENCE = re.compile(r'\bDEC-([1-9][0-9]{0,17})\b', re.I)
+
 try:
     from apps.business.models import Goal, Meeting, Task
     from apps.business.document_models import Document
@@ -693,17 +695,20 @@ def _build_recent_sprint_lookup(org, query):
 
 
 def _build_recent_decision_lookup(org, query):
-    if not _query_mentions(query, 'recent', 'latest', 'newest'):
-        return None
-    if not _query_mentions(query, 'decision', 'decisions', 'approval', 'approvals'):
+    reference = DECISION_REFERENCE.search(query)
+    title = re.search(r'["“]([^"”]+)["”]', query) if _query_mentions(query, 'decision', 'decide', 'why', 'rationale') else None
+    decisions = Decision.objects.filter(organization=org).select_related('decision_maker')
+    if reference:
+        decisions = decisions.filter(pk=int(reference.group(1)))
+    elif title:
+        decisions = decisions.filter(title__iexact=title.group(1).strip())
+    elif not (
+        _query_mentions(query, 'recent', 'latest', 'newest')
+        and _query_mentions(query, 'decision', 'decisions', 'approval', 'approvals')
+    ):
         return None
 
-    decision = (
-        Decision.objects.filter(organization=org)
-        .select_related('decision_maker')
-        .order_by('-created_at')
-        .first()
-    )
+    decision = decisions.order_by('-created_at').first()
     if not decision:
         return None
 
@@ -713,7 +718,14 @@ def _build_recent_decision_lookup(org, query):
     if maker_name:
         preview_parts.append(f'Decision maker {maker_name}')
 
-    answer_parts = [f'The most recent decision in Knoledgr is "{decision.title}".']
+    answer_parts = [
+        f'The matching decision is "{decision.title}".' if reference or title
+        else f'The most recent decision in Knoledgr is "{decision.title}".'
+    ]
+    if reference or title:
+        outcome = _clean_preview_text(decision.plain_language_summary or decision.description)
+        if outcome:
+            answer_parts.append(outcome)
     if decision.status:
         answer_parts.append(f'It is currently {decision.status.replace("_", " ")}.')
     if maker_name:
@@ -1332,6 +1344,30 @@ def _build_diagnosis_answer_text(query, search_data, plan, evidence_contract, re
         f'Organizational readiness is {readiness_status} with score {readiness_score}, '
         f'but I do not yet have enough linked task, decision, blocker, or document evidence to rank a precise next move.'
     )
+
+
+def _decision_rationale_answer(org, query, citations):
+    if not _query_mentions(query, 'why', 'rationale', 'reason', 'reasoning'):
+        return None
+    query_folded = query.casefold()
+    matches = [
+        item for item in citations
+        if item['type'] == 'decision' and item['id'] and (
+            re.search(rf'\bdec-{item["id"]}\b', query_folded)
+            or f'"{item["title"].casefold()}"' in query_folded
+            or (len(item['title'].split()) >= 2 and item['title'].casefold() in query_folded)
+        )
+    ]
+    if len(matches) != 1:
+        return None
+    decision = Decision.objects.filter(pk=matches[0]['id'], organization=org).only('id', 'title', 'rationale').first()
+    if decision is None:
+        return None
+    rationale = _clean_preview_text(decision.rationale)
+    answer = f'For “{decision.title}”, the recorded rationale is: {rationale}' if rationale else (
+        f'Reason not recorded for “{decision.title}”.'
+    )
+    return answer, {'title': decision.title, 'url': f'/decisions/{decision.id}#why'}
 
 
 def _build_answer_text(query, search_data, plan, evidence_contract):
@@ -3770,16 +3806,24 @@ def agi_copilot(request):
         if _detect_project_issue_prioritization(query):
             return Response(_build_project_issue_priority_payload(request, org, user, query, assistant_mode, now))
 
-        search_engine = get_search_engine()
-        search_data = search_engine.search(query, org.id, filters={}, limit=6)
-        search_data, thread_resolution = _apply_thread_context_search(
-            query=query,
-            search_data=search_data,
-            thread_context=thread_context,
-            search_engine=search_engine,
-            org_id=org.id,
-        )
-        search_data, answer_override, grounded_lookup = _apply_workspace_lookup_fallback(org, query, search_data)
+        named_decision = _build_recent_decision_lookup(org, query) if (
+            query_mode == 'answer' and DECISION_REFERENCE.search(query)
+        ) else None
+        if named_decision:
+            search_data = named_decision['search_data']
+            answer_override = named_decision['answer']
+            thread_resolution, grounded_lookup = None, True
+        else:
+            search_engine = get_search_engine()
+            search_data = search_engine.search(query, org.id, filters={}, limit=6)
+            search_data, thread_resolution = _apply_thread_context_search(
+                query=query,
+                search_data=search_data,
+                thread_context=thread_context,
+                search_engine=search_engine,
+                org_id=org.id,
+            )
+            search_data, answer_override, grounded_lookup = _apply_workspace_lookup_fallback(org, query, search_data)
 
         plan = _build_chief_of_staff_plan(org, now, user=user)
         interventions = plan.get('interventions', [])
@@ -3823,7 +3867,8 @@ def agi_copilot(request):
             recommended_interventions=recommended_for_response,
         )
         follow_up_questions = _apply_assistant_mode_followups(follow_up_questions, assistant_mode, query)
-        llm_answer = _generate_llm_copilot_answer(
+        rationale_answer = _decision_rationale_answer(org, query, citations) if query_mode == 'answer' else None
+        llm_answer = None if (rationale_answer or named_decision) else _generate_llm_copilot_answer(
             query=query,
             query_mode=query_mode,
             search_data=search_data,
@@ -3833,7 +3878,9 @@ def agi_copilot(request):
         )
         answer_engine = 'claude' if llm_answer else 'rules'
 
-        if llm_answer:
+        if rationale_answer:
+            answer_text = rationale_answer[0]
+        elif llm_answer:
             answer_text = llm_answer
         elif answer_override:
             answer_text = answer_override
@@ -3878,6 +3925,7 @@ def agi_copilot(request):
             'assistant_mode': assistant_mode,
             'answer': answer_text,
             'answer_engine': answer_engine,
+            'answer_citation': rationale_answer[1] if rationale_answer else None,
             'confidence': confidence,
             'confidence_band': confidence_band,
             'response_mode': response_mode,

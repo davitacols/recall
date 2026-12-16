@@ -1,6 +1,6 @@
 import RecordPageHeader from "../components/RecordPageHeader";
 import React, { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import {
   ArrowUturnRightIcon,
   BoltIcon,
@@ -378,6 +378,8 @@ export default function Conversations() {
   const { user } = useAuth() || {};
   const [conversations, setConversations] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [searchParams] = useSearchParams();
+  const reviewingCaptures = searchParams.get("source") === "github_pr";
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
   const [activeBucket, setActiveBucket] = useState(null); // null = show pipeline, otherwise flat list
@@ -403,7 +405,9 @@ export default function Conversations() {
 
   useEffect(() => {
     let mounted = true;
-    api.get("/api/conversations/")
+    setLoading(true);
+    setError("");
+    api.get("/api/conversations/", { params: reviewingCaptures ? { source: "github_pr" } : {} })
       .then((res) => {
         if (!mounted) return;
         const list = Array.isArray(res.data?.results)
@@ -423,7 +427,7 @@ export default function Conversations() {
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [reviewingCaptures]);
 
   const handleDelete = async (id) => {
     if (!window.confirm("Delete this conversation?")) return;
@@ -488,6 +492,7 @@ export default function Conversations() {
             aria-label="Search conversations"
           />
         </div>
+        {reviewingCaptures && <Link className="conv-clear" to="/conversations">Show all conversations</Link>}
         {activeBucket ? (
           <button type="button" className="conv-clear" onClick={() => setActiveBucket(null)}>
             Show all groups
@@ -502,15 +507,18 @@ export default function Conversations() {
       ) : !hasAnything ? (
         <EmptyState
           icon={<InboxIcon style={{ width: "100%", height: "100%" }} />}
-          title={search.trim() ? "Nothing matches that search" : "No conversations yet"}
+          title={search.trim() ? "Nothing matches that search" : reviewingCaptures ? "No GitHub captures yet" : "No conversations yet"}
           description={
             search.trim()
               ? "Try a different term, or clear the search to see the whole pipeline."
+              : reviewingCaptures ? "Connect a repository or check for discussions on older merged pull requests."
               : "Conversations are the raw material decisions are made from. They arrive two ways — you write one, or Knoledgr collects one for you."
           }
           primaryAction={
             search.trim() ? (
               <Button onClick={() => setSearch("")}>Clear search</Button>
+            ) : reviewingCaptures ? (
+              <Link className="atlas-btn atlas-btn--primary" to="/integrations/github">Open GitHub integration</Link>
             ) : (
               <Button appearance="primary" onClick={() => navigate("/conversations/new")}>
                 New conversation

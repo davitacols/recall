@@ -139,7 +139,7 @@ export default function CreateDecision() {
       const { data } = await api.post("/api/decisions/", payload);
       const newId = data?.id || data?.data?.id;
       toast.success?.("Decision created");
-      if (newId) navigate(`/decisions/${newId}`);
+      if (newId) navigate(`/decisions/${newId}${searchParams.get("first") === "1" ? "?first=1" : ""}`);
       else navigate("/decisions");
     } catch (err) {
       setError(err?.response?.data?.detail || err?.response?.data?.error || err?.message || "Could not create decision.");

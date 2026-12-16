@@ -29,6 +29,32 @@ class AGICopilotContractTests(TestCase):
         self.client.force_authenticate(user=self.user)
 
     @patch("apps.knowledge.ai_intelligence.check_rate_limit", return_value=True)
+    @patch("apps.knowledge.ai_intelligence._build_chief_of_staff_plan", return_value={})
+    @patch("apps.knowledge.ai_intelligence.get_search_engine")
+    @patch("apps.knowledge.ai_intelligence.ai_health.get_state", return_value={"available": False})
+    @patch("apps.knowledge.ai_intelligence.AIService")
+    def test_provider_outage_returns_an_answer_from_workspace_records(
+        self, service, _health, get_search_engine, _build_plan, _rate_limit,
+    ):
+        get_search_engine.return_value.search.return_value = {
+            "total": 1,
+            "decisions": [{
+                "id": 42,
+                "title": "Pilot handoff",
+                "content_preview": "The team approved a Monday handoff.",
+                "url": "/decisions/42",
+            }],
+        }
+
+        response = self.client.post("/api/knowledge/ai/copilot/", {"query": "What was the pilot handoff decision?"}, format="json")
+
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data["answer_engine"], "rules")
+        self.assertIn("Pilot handoff", response.data["answer"])
+        self.assertEqual(response.data["sources"]["decisions"][0]["title"], "Pilot handoff")
+        service.assert_not_called()
+
+    @patch("apps.knowledge.ai_intelligence.check_rate_limit", return_value=True)
     @patch("apps.knowledge.ai_intelligence._build_chief_of_staff_plan")
     @patch("apps.knowledge.ai_intelligence.get_search_engine")
     @patch("apps.knowledge.ai_intelligence._generate_llm_copilot_answer", return_value=None)

@@ -19,6 +19,7 @@ from apps.agile.models import Blocker, Issue, Project, Release, Sprint
 from apps.organizations.auditlog_models import AuditLog
 from apps.notifications.utils import create_notification
 from apps.users.auth_utils import check_rate_limit
+from . import ai_health
 from .ai_service import AIService
 from .search_engine import get_search_engine
 
@@ -2310,6 +2311,8 @@ def _log_copilot_query(request, org, user, query, response_payload):
 
 def _generate_llm_copilot_answer(query, query_mode, search_data, plan, evidence_contract, recommended_interventions):
     try:
+        if not ai_health.get_state()['available']:
+            return None
         service = AIService()
         if not service.is_enabled():
             return None

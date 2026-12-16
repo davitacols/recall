@@ -44,7 +44,6 @@ export default function UnifiedDashboard() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
-  const [aiState, setAiState] = useState(null);
   const [overview, setOverview] = useState(null);
   const [personal, setPersonal] = useState(null);
   const [workspace, setWorkspace] = useState(null);
@@ -64,14 +63,8 @@ export default function UnifiedDashboard() {
       // Pipeline buckets come from conversations — same source the
       // Conversations page buckets so the dashboard counts agree.
       api.get("/api/conversations/?page=1&per_page=80"),
-      // Whether the model API is actually answering, so the question box does
-      // not promise something that will fail the moment it is used.
-      api.get("/api/decisions/memory-health/"),
     ])
-      .then(([ovRes, pRes, wRes, tRes, dRes, cRes, mRes]) => {
-        if (mRes?.status === "fulfilled") {
-          setAiState(unwrap(mRes.value?.data, {})?.ai || null);
-        }
+      .then(([ovRes, pRes, wRes, tRes, dRes, cRes]) => {
         if (!mounted) return;
         if (ovRes.status === "fulfilled") setOverview(unwrap(ovRes.value?.data, {}));
         if (pRes.status === "fulfilled") setPersonal(unwrap(pRes.value?.data, {}));
@@ -348,51 +341,35 @@ export default function UnifiedDashboard() {
             </p>
           ) : (
             <>
-              {/* The product's output, on landing. The largest thing on this
-                  page used to be the reader's own first name, which tells
-                  them they have an account rather than what this holds. */}
-              {aiState && aiState.available === false ? (
-                /* Do not offer a box that cannot answer. Letting someone type
-                   a question, wait, and receive an error reads as the product
-                   being broken rather than the balance being empty. */
-                <p className="dash-ask-down">
-                  {aiState.reason || "The AI service is not responding."}{" "}
-                  Answering questions is unavailable until it is restored. The
-                  record below is unaffected.
-                </p>
-              ) : (
-                <>
-                  <form className="dash-ask" onSubmit={askSubmit}>
-                    <input
-                      className="dash-ask-input"
-                      value={askQuery}
-                      onChange={(e) => setAskQuery(e.target.value)}
-                      placeholder="Why did we…"
-                      aria-label="Ask why"
-                    />
-                    <button
-                      type="submit"
-                      className="dash-btn dash-btn-primary"
-                      disabled={!askQuery.trim()}
-                    >
-                      Ask
-                    </button>
-                  </form>
-                  {/* An empty box under an imperative gives no clue what a
-                      good question looks like, and this is the one feature
-                      nobody has used before. */}
-                  <p className="dash-ask-hint">
-                    try:{" "}
-                    <button
-                      type="button"
-                      className="dash-ask-example"
-                      onClick={() => setAskQuery(EXAMPLE_QUESTION)}
-                    >
-                      {EXAMPLE_QUESTION}
-                    </button>
-                  </p>
-                </>
-              )}
+              <form className="dash-ask" onSubmit={askSubmit}>
+                <input
+                  className="dash-ask-input"
+                  value={askQuery}
+                  onChange={(e) => setAskQuery(e.target.value)}
+                  placeholder="Why did we…"
+                  aria-label="Ask why"
+                />
+                <button
+                  type="submit"
+                  className="dash-btn dash-btn-primary"
+                  disabled={!askQuery.trim()}
+                >
+                  Ask
+                </button>
+              </form>
+              {/* An empty box under an imperative gives no clue what a
+                  good question looks like, and this is the one feature
+                  nobody has used before. */}
+              <p className="dash-ask-hint">
+                try:{" "}
+                <button
+                  type="button"
+                  className="dash-ask-example"
+                  onClick={() => setAskQuery(EXAMPLE_QUESTION)}
+                >
+                  {EXAMPLE_QUESTION}
+                </button>
+              </p>
               {missingWhy > 0 ? (
                 <p className="dash-hero-gap">
                   <strong>{missingWhy}</strong> rationale gap{missingWhy === 1 ? "" : "s"}.{" "}

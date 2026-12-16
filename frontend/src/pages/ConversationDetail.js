@@ -21,6 +21,7 @@ import {
   TrashIcon,
 } from "@heroicons/react/24/outline";
 import { StarIcon as StarSolidIcon } from "@heroicons/react/24/solid";
+import { PanelRightClose, PanelRightOpen } from "lucide-react";
 import { useToast } from "../components/Toast";
 import { Avatar } from "../components/atlas";
 import api from "../services/api";
@@ -153,6 +154,7 @@ export default function ConversationDetail() {
   const [resolving, setResolving] = useState(false);
   const [resolutionError, setResolutionError] = useState("");
   const [contextRefresh, setContextRefresh] = useState(0);
+  const [detailsOpen, setDetailsOpen] = useState(true);
   const [replies, setReplies] = useState([]);
   useEffect(() => {
     if (!/^#reply-\d+$/.test(hash) || !replies.length) return;
@@ -527,7 +529,7 @@ export default function ConversationDetail() {
         </div>
 
         <div className="cd-actions">
-          <a className="cd-btn cd-context-jump" href="#conversation-context">Details &amp; links</a>
+          {detailsOpen && <a className="cd-btn cd-context-jump" href="#conversation-context">Jump to details</a>}
           {/* Convert is the one deliberate act in the whole loop, and it was
               styled as a secondary next to Ask Recall. When the conversation
               has already been converted there is nothing to press: the button
@@ -583,6 +585,16 @@ export default function ConversationDetail() {
               </>
             )
           ) : null}
+          <button
+            type="button"
+            className="cd-btn cd-details-toggle"
+            aria-controls="conversation-context"
+            aria-expanded={detailsOpen}
+            onClick={() => setDetailsOpen((open) => !open)}
+          >
+            {detailsOpen ? <PanelRightClose aria-hidden="true" /> : <PanelRightOpen aria-hidden="true" />}
+            {detailsOpen ? "Hide details" : "Show details"}
+          </button>
         </div>
       </header>
 
@@ -620,7 +632,7 @@ export default function ConversationDetail() {
         </div>
       </Dialog>
 
-      <div className="cd-layout">
+      <div className={detailsOpen ? "cd-layout" : "cd-layout cd-layout--collapsed"}>
         <div className="cd-main">
           {conversation.is_closed && conversation.closure_summary && (
             <section className="cd-card cd-resolution" aria-labelledby="conversation-resolution-heading">
@@ -696,7 +708,7 @@ export default function ConversationDetail() {
           </section>
         </div>
 
-        <aside className="cd-rail" id="conversation-context" aria-label="Conversation context" tabIndex={-1}>
+        <aside className="cd-rail" id="conversation-context" aria-label="Conversation context" tabIndex={-1} hidden={!detailsOpen}>
           <section className="record-section">
             <h2 className="record-heading"><InformationCircleIcon aria-hidden="true" />Details</h2>
             <dl className="record-metadata">

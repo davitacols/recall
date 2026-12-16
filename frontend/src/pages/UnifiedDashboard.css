@@ -664,16 +664,3 @@
     transform: none;
   }
 }
-
-/* Stood down. Better to say why than to accept a question and fail. */
-.dash-ask-down {
-  margin: 12px 0 0;
-  padding: 10px 12px;
-  max-width: 560px;
-  border: 1px solid var(--app-border);
-  border-radius: 10px;
-  background: var(--app-surface);
-  font-size: 13px;
-  line-height: 1.5;
-  color: var(--app-muted);
-}

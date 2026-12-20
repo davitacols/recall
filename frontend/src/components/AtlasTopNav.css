@@ -382,7 +382,7 @@
      create     — pages carry their own create actions.
      Ask Recall — a tab in the bottom bar.
      help/docs  — the mobile menu lists Docs under Resources. */
-@media (max-width: 640px) {
+@media (max-width: 767px) {
   .tn {
     grid-template-columns: auto minmax(0, 1fr) auto;
     gap: 8px;
@@ -403,4 +403,7 @@
   .tn-profile-name,
   .tn-profile .tn-chev { display: none; }
   .tn-profile { padding: 2px; gap: 0; }
+  .tn-search, .tn-profile, .tn-icon { min-height: 44px; }
+  .tn-profile, .tn-icon { min-width: 44px; }
+  .tn-profile { justify-content: center; }
 }

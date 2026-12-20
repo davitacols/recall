@@ -9,7 +9,7 @@ from apps.notifications.models import Notification
 from apps.notifications.utils import create_notification
 from apps.organizations.models import Organization, User
 
-from .models import Conversation, ConversationReply
+from .models import Conversation, ConversationReply, Reaction
 
 
 @override_settings(ROOT_URLCONF='config.urls')
@@ -46,6 +46,20 @@ class MentionTests(TestCase):
         self.assertEqual(self.client.get('/api/conversations/users/', {'q': 'inactive'}).data, [])
         self.client.force_authenticate(None)
         self.assertIn(self.client.get('/api/conversations/users/').status_code, (401, 403))
+
+    def test_list_counts_positive_reactions_as_likes(self):
+        Reaction.objects.create(conversation=self.thread, user=self.owner, reaction_type='agree')
+        Reaction.objects.create(conversation=self.thread, user=self.mentioned, reaction_type='concern')
+        reactions_url = f'/api/recall/conversations/{self.thread.pk}/reactions/add/'
+        response = self.client.post(reactions_url, {'reaction_type': 'agree'}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+
+        response = self.client.get('/api/conversations/')
+        self.assertEqual(response.status_code, 200, response.data)
+        self.assertEqual(response.data['results'][0]['like_count'], 2)
+        response = self.client.delete(f'/api/conversations/{self.thread.pk}/reactions/remove/')
+        self.assertIn(response.status_code, (200, 204))
+        self.assertEqual(self.client.get('/api/conversations/').data['results'][0]['like_count'], 1)
 
     def test_unified_reply_records_exact_mentions_and_sends_one_alert_per_recipient(self):
         handle = self.mentioned.username

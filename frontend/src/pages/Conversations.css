@@ -391,3 +391,58 @@
   animation: conv-shimmer 1.3s infinite linear;
 }
 @keyframes conv-shimmer { to { background-position: -200% 0; } }
+
+.conv-row-likes { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.conv-row-likes svg { width: 14px; height: 14px; color: var(--app-accent); }
+
+@media (max-width: 767px) {
+  .conv-toolbar { flex-wrap: wrap; padding-block-start: 8px; }
+  .conv-search { flex-basis: 100%; max-width: none; min-width: 0; }
+  .conv-search input { height: 44px; }
+  .memory-page .conv-kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .memory-page .conv-kpi { min-height: 44px; min-width: 0; padding-inline: 8px; }
+  .conv-kpi-title { white-space: normal; }
+  .conv-row { gap: 8px; padding-inline: 10px; }
+  .conv-row-type { width: 26px; height: 26px; }
+  .conv-row-title, .conv-row-author, .conv-row-tags { overflow-wrap: anywhere; }
+  .conv-row-meta { font-size: 13px; gap: 6px; }
+  .memory-page .conv-row-takeaway { -webkit-line-clamp: 2; }
+  .conv-empty-paths { grid-template-columns: minmax(0, 1fr); }
+}
+
+.conv-viewbar { margin: 12px 0; }
+.conv-views {
+  display: inline-flex;
+  gap: 3px;
+  padding: 3px;
+  background: var(--app-surface-alt);
+  border: 1px solid var(--app-border);
+  border-radius: 10px;
+}
+.conv-views button {
+  min-height: 36px;
+  padding-inline: 14px;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--app-muted);
+  font: inherit;
+  font-size: .9rem;
+  cursor: pointer;
+}
+.conv-views button[aria-pressed="true"] {
+  border-color: var(--app-border);
+  background: var(--app-surface);
+  color: var(--app-text);
+  font-weight: 620;
+}
+.conv-flat { gap: 0; border: 1px solid var(--app-border); background: var(--app-surface); }
+.conv-flat .conv-row:first-child { border-radius: 11px 11px 0 0; }
+.conv-flat .conv-row:last-child { border-radius: 0 0 11px 11px; }
+.conv-flat .conv-row:only-child { border-radius: 11px; }
+.conv-row:focus-within .conv-row-del { opacity: 1; }
+@media (max-width: 767px) {
+  .conv-views button { min-height: 44px; }
+  .conv-flat .conv-row { padding: 12px 10px; }
+  .conv-row-del { opacity: 1; width: 38px; height: 44px; color: var(--app-muted); }
+}

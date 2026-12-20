@@ -381,3 +381,65 @@ a.cd-btn { text-decoration: none; }
 }
 .cd-capture-byline code { color: var(--app-muted); font-size: .82rem; }
 .cd-capture-review .record-prose { font-size: .94rem; }
+
+.cd-more { position: relative; }
+.cd-more-toggle { justify-content: center; min-width: 38px; padding-inline: 8px; }
+.cd-more-toggle svg { width: 21px; height: 21px; }
+.cd-more-items {
+  position: absolute;
+  z-index: 5;
+  inset-inline-end: 0;
+  top: calc(100% + 6px);
+  display: grid;
+  width: min(210px, calc(100vw - 32px));
+  padding: 5px;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  background: var(--app-surface-overlay);
+  box-shadow: var(--ui-shadow-lg);
+}
+.cd-more-items button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--app-text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.cd-more-items button.is-active { background: var(--app-surface-alt); }
+.cd-more-items button:disabled { color: var(--app-muted); cursor: default; }
+.cd-more-items svg { flex: none; width: 16px; height: 16px; }
+.cd-reply-link { margin-inline-start: auto; }
+.cd-composer { scroll-margin-top: calc(var(--atlas-topnav-h, 68px) + 12px); }
+.cd-composer-target { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 8px; }
+
+@media (max-width: 767px) {
+  .memory-page .cd-head .cd-title { font-size: clamp(1.9rem, 7.8vw, 2.8rem); line-height: 1.11; }
+  .memory-page .cd-head { margin-bottom: 14px; padding-bottom: 14px; }
+  .cd-byline-name { overflow-wrap: anywhere; }
+  .cd-byline-meta, .cd-back { font-size: 14px; }
+  .cd-head-meta { flex-wrap: wrap; }
+  .cd-actions { gap: 6px; margin-top: 14px; }
+  .cd-actions > .cd-btn, .cd-more-toggle { min-height: 44px; height: auto; padding-block: 8px; font-size: 14px; }
+  .cd-more-toggle { min-width: 44px; }
+  .cd-details-toggle { margin-inline-start: 0; }
+  .cd-more { margin-inline-start: auto; }
+  .memory-page .cd-card { padding: 14px; border-radius: 12px; }
+  .cd-main { gap: 12px; }
+  .cd-origin span { min-width: 0; flex: 1 1 150px; }
+  .cd-reactions { gap: 6px; }
+  .cd-react { min-height: 44px; padding-inline: 9px; font-size: 14px; }
+  .cd-reply-link { margin-inline-start: 0; }
+  .cd-reply-inner { padding: 10px 12px; }
+  .cd-reply-head, .cd-reply-actions { flex-wrap: wrap; }
+  .cd-reply-name { overflow-wrap: anywhere; }
+  .cd-reply-children { margin-left: 3px; padding-left: 6px; }
+  .cd-reply-children .cd-reply-children { margin-inline-start: 0; padding-inline-start: 0; border-left: 0; }
+  .cd-reply-act { min-height: 40px; }
+}

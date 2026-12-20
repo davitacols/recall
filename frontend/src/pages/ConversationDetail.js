@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Dialog } from "@headlessui/react";
+import { Dialog, Menu } from "@headlessui/react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
   ArrowDownTrayIcon,
@@ -7,6 +7,8 @@ import {
   ChatBubbleLeftIcon,
   ChatBubbleLeftRightIcon,
   CheckCircleIcon,
+  EllipsisHorizontalIcon,
+  LinkIcon,
   InboxArrowDownIcon,
   InformationCircleIcon,
   ExclamationTriangleIcon,
@@ -39,7 +41,7 @@ import "../components/RecordSidebar.css";
 import "../styles/recordPages.css";
 
 const REACTIONS = [
-  { type: "agree", Icon: HandThumbUpIcon, label: "Agree" },
+  { type: "agree", Icon: HandThumbUpIcon, label: "Like" },
   { type: "unsure", Icon: QuestionMarkCircleIcon, label: "Unsure" },
   { type: "concern", Icon: ExclamationTriangleIcon, label: "Concern" },
 ];
@@ -56,7 +58,7 @@ function typeMeta(postType) {
   return map[t] || { Icon: ChatBubbleLeftRightIcon };
 }
 
-function ReplyItem({ reply, depth = 0, onEdit, onDelete, currentUserId }) {
+function ReplyItem({ reply, onEdit, onDelete, onReply, currentUserId }) {
   const [isEditing, setIsEditing] = useState(false);
   const [editContent, setEditContent] = useState(reply.content);
   const [saving, setSaving] = useState(false);
@@ -87,16 +89,17 @@ function ReplyItem({ reply, depth = 0, onEdit, onDelete, currentUserId }) {
               <div className="cd-reply-date">{new Date(reply.created_at).toLocaleDateString()}</div>
             </div>
           </div>
-          {isOwner ? (
-            <div className="cd-reply-actions">
+          <div className="cd-reply-actions">
+            {!isEditing && <button type="button" className="cd-reply-act" onClick={() => onReply({ id: reply.id, authorName })}>Reply</button>}
+            {isOwner && (<>
               <button type="button" className="cd-reply-act" onClick={() => setIsEditing((v) => !v)}>
                 {isEditing ? "Cancel" : "Edit"}
               </button>
               <button type="button" className="cd-reply-act danger" onClick={() => onDelete(reply.id)}>
                 Delete
               </button>
-            </div>
-          ) : null}
+            </>)}
+          </div>
         </div>
 
         {isEditing ? (
@@ -129,7 +132,7 @@ function ReplyItem({ reply, depth = 0, onEdit, onDelete, currentUserId }) {
             <ReplyItem
               key={child.id}
               reply={child}
-              depth={depth + 1}
+              onReply={onReply}
               onEdit={onEdit}
               onDelete={onDelete}
               currentUserId={currentUserId}
@@ -178,6 +181,7 @@ export default function ConversationDetail() {
   );
   const [reactions, setReactions] = useState({ reactions: [], user_reaction: null });
   const [newReply, setNewReply] = useState("");
+  const [replyTo, setReplyTo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [currentUserId, setCurrentUserId] = useState(null);
@@ -192,6 +196,8 @@ export default function ConversationDetail() {
   const [bookmark, setBookmark] = useState({ on: false, id: null, loading: false });
 
   useEffect(() => {
+    setReplyTo(null);
+    setNewReply("");
     const localUser = JSON.parse(localStorage.getItem("user") || "{}");
     setCurrentUserId(localUser.id);
     fetchConversation();
@@ -253,14 +259,24 @@ export default function ConversationDetail() {
     return roots;
   };
 
+  const startReply = (parent) => {
+    setReplyTo(parent);
+    const composer = document.getElementById("conversation-compose");
+    composer?.scrollIntoView({ block: "start" });
+    composer?.querySelector("textarea")?.focus({ preventScroll: true });
+  };
+
   const handleSubmitReply = async (e) => {
     e.preventDefault();
     if (submitting || !newReply.trim()) return;
     setSubmitting(true);
     try {
-      await api.post(`/api/recall/conversations/${id}/replies/`, { content: newReply });
+      await api.post(`/api/recall/conversations/${id}/replies/`, {
+        content: newReply, ...(replyTo ? { parent_reply_id: replyTo.id } : {}),
+      });
       setNewReply("");
-      fetchReplies();
+      setReplyTo(null);
+      await fetchReplies();
     } catch (err) {
       addToast(err.response?.data?.content?.[0] || "Could not post your reply. Try again.", "error");
     } finally {
@@ -291,22 +307,37 @@ export default function ConversationDetail() {
 
   const handleReaction = async (type) => {
     if (reactionLoading) return;
-    const wasSelected = reactions.user_reaction === type;
-    const next = (reactions.reactions || []).map((r) => {
-      if (r.reaction_type === type) return { ...r, count: wasSelected ? r.count - 1 : r.count + 1 };
-      if (r.reaction_type === reactions.user_reaction) return { ...r, count: r.count - 1 };
-      return r;
+    const previous = reactions;
+    const selected = previous.user_reaction === type;
+    const counts = new Map(previous.reactions.map(({ reaction_type, count }) => [reaction_type, count]));
+    if (previous.user_reaction) {
+      const current = previous.user_reaction;
+      counts.set(current, Math.max(0, (counts.get(current) || 0) - 1));
+    }
+    if (!selected) counts.set(type, (counts.get(type) || 0) + 1);
+    setReactions({
+      reactions: Array.from(counts, ([reaction_type, count]) => ({ reaction_type, count })),
+      user_reaction: selected ? null : type,
     });
-    setReactions({ reactions: next, user_reaction: wasSelected ? null : type });
     setReactionLoading(true);
     try {
-      if (wasSelected) await api.delete(`/api/conversations/${id}/reactions/remove/`);
+      if (selected) await api.delete(`/api/conversations/${id}/reactions/remove/`);
       else await api.post(`/api/recall/conversations/${id}/reactions/add/`, { reaction_type: type });
-      fetchReactions();
-    } catch (e) {
-      fetchReactions();
+      await fetchReactions();
+    } catch (error) {
+      setReactions(previous);
+      addToast("Could not update your reaction. Try again.", "error");
     } finally {
       setReactionLoading(false);
+    }
+  };
+
+  const copyConversationLink = async () => {
+    try {
+      await navigator.clipboard.writeText(new URL(`/conversations/${id}`, window.location.origin).href);
+      addToast("Conversation link copied", "success");
+    } catch {
+      addToast("Could not copy the link. You can copy it from the address bar.", "error");
     }
   };
 
@@ -554,39 +585,43 @@ export default function ConversationDetail() {
               Resolve conversation
             </button>
           )}
-          <button type="button" className="cd-btn" onClick={() => navigate(buildAskRecallPath(askQuestion))}>
-            <SparklesIcon /> Ask Recall
-          </button>
-          <button type="button" className={`cd-btn ${bookmark.on ? "is-on" : ""}`} onClick={handleToggleBookmark} disabled={bookmark.loading}>
-            {bookmark.on ? <StarSolidIcon /> : <StarIcon />}
-            {bookmark.on ? "Favorited" : "Favorite"}
-          </button>
-          <button type="button" className="cd-btn" onClick={handleExport} disabled={exporting}>
-            <ArrowDownTrayIcon /> {exporting ? "Exporting…" : "Export"}
-          </button>
-          {isOwner ? (
-            isEditingPost ? (
-              <>
-                <button type="button" className="cd-btn cd-btn-primary" onClick={handleEditPost} disabled={savingPost}>
-                  {savingPost ? "Saving…" : "Save changes"}
-                </button>
-                <button type="button" className="cd-btn" onClick={() => { setIsEditingPost(false); setEditTitle(conversation.title || ""); setEditContent(conversation.content || ""); }}>
-                  Cancel
-                </button>
-              </>
-            ) : (
-              <>
-                <button type="button" className="cd-btn" onClick={() => setIsEditingPost(true)}>
-                  <PencilSquareIcon /> Edit
-                </button>
-                <button type="button" className="cd-btn cd-btn-danger" onClick={handleDeletePost} disabled={deletingPost}>
-                  <TrashIcon /> Delete
-                </button>
-              </>
-            )
-          ) : null}
+          {isEditingPost && (
+            <>
+              <button type="button" className="cd-btn cd-btn-primary" onClick={handleEditPost} disabled={savingPost}>
+                {savingPost ? "Saving…" : "Save changes"}
+              </button>
+              <button type="button" className="cd-btn" onClick={() => { setIsEditingPost(false); setEditTitle(conversation.title || ""); setEditContent(conversation.content || ""); }}>
+                Cancel
+              </button>
+            </>
+          )}
           <RecordDetailsToggle open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)}
             controls="conversation-context" className="cd-btn cd-details-toggle" />
+          <Menu as="div" className="cd-more">
+            <Menu.Button className="cd-btn cd-more-toggle" aria-label="More conversation actions">
+              <EllipsisHorizontalIcon aria-hidden="true" />
+            </Menu.Button>
+            <Menu.Items className="cd-more-items">
+              {[
+                { label: "Ask Recall", Icon: SparklesIcon, action: () => navigate(buildAskRecallPath(askQuestion)) },
+                { label: bookmark.on ? "Remove from favorites" : "Add to favorites", Icon: bookmark.on ? StarSolidIcon : StarIcon, action: handleToggleBookmark, disabled: bookmark.loading },
+                { label: "Copy link", Icon: LinkIcon, action: copyConversationLink },
+                { label: exporting ? "Exporting…" : "Export", Icon: ArrowDownTrayIcon, action: handleExport, disabled: exporting },
+                ...(isOwner && !isEditingPost ? [
+                  { label: "Edit", Icon: PencilSquareIcon, action: () => setIsEditingPost(true) },
+                  { label: "Delete", Icon: TrashIcon, action: handleDeletePost, disabled: deletingPost },
+                ] : []),
+              ].map(({ label, Icon, action, disabled }) => (
+                <Menu.Item key={label} disabled={disabled}>
+                  {({ active }) => (
+                    <button type="button" className={active ? "is-active" : undefined} disabled={disabled} onClick={action}>
+                      <Icon aria-hidden="true" /> {label}
+                    </button>
+                  )}
+                </Menu.Item>
+              ))}
+            </Menu.Items>
+          </Menu>
         </div>
       </header>
 
@@ -680,6 +715,7 @@ export default function ConversationDetail() {
                     key={rt}
                     type="button"
                     className={`cd-react ${rt} ${on ? "is-on" : ""}`}
+                    aria-pressed={on}
                     onClick={() => handleReaction(rt)}
                     disabled={reactionLoading}
                   >
@@ -687,6 +723,9 @@ export default function ConversationDetail() {
                   </button>
                 );
               })}
+              <button type="button" className="cd-react cd-reply-link" onClick={() => startReply(null)}>
+                <ChatBubbleLeftIcon aria-hidden="true" /> Reply
+              </button>
             </div>
           </section>
 
@@ -703,13 +742,19 @@ export default function ConversationDetail() {
                   reply={reply}
                   onEdit={handleEditReply}
                   onDelete={handleDeleteReply}
+                  onReply={startReply}
                   currentUserId={currentUserId}
                 />
               ))
             )}
 
-            <div className="cd-composer">
-              <p className="cd-composer-label">Add a reply</p>
+            <div className="cd-composer" id="conversation-compose">
+              {replyTo ? (
+                <div className="cd-composer-target">
+                  <a href={`#reply-${replyTo.id}`}>Replying to {replyTo.authorName}</a>
+                  <button type="button" className="cd-reply-act" onClick={() => setReplyTo(null)}>Clear recipient</button>
+                </div>
+              ) : <p className="cd-composer-label">Add a reply</p>}
               <form onSubmit={handleSubmitReply}>
                 <RecordTextEditor
                   label="New reply"

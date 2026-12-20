@@ -107,7 +107,7 @@ export default function AtlasTopNav({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Find a decision, a conversation, a why…"
+            placeholder="Search"
             aria-label="Search"
           />
           <kbd>⌘K</kbd>

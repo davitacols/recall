@@ -133,12 +133,9 @@ h3 { font-size: 20px; font-weight: 550; letter-spacing: -.025em; line-height: 1.
 .workspace-shell .dash-hero-left { gap: 12px; }
 .workspace-shell .dash-hero-date { font-size: 11px; letter-spacing: .02em; }
 .workspace-shell .dash-hero-title { font-family: var(--font-editorial); font-size: clamp(38px, 4.2vw, 60px); font-weight: 400; line-height: 1.02; max-width: 650px; letter-spacing: -.03em; }
-.workspace-shell .dash-hero-summary { font-size: 13px; line-height: 1.7; max-width: 540px; }
-.workspace-shell .dash-hero-side { padding-top: 6px; gap: 18px; }
-.dash-side-label { color: var(--app-muted); font-family: var(--font-editorial); font-style: italic; font-size: 18px; }
-.workspace-shell .dash-ask { padding: 8px 9px 8px 16px; border: 1px solid var(--app-border-strong); background: var(--app-surface); border-radius: 10px; margin-top: 8px; width: 100%; }
+.workspace-shell .dash-ask { padding: 5px 6px 5px 12px; border: 1px solid var(--app-border-strong); background: var(--app-surface); border-radius: 10px; margin-top: 8px; width: 100%; }
 .workspace-shell .dash-ask-input { border: 0; box-shadow: none; background: transparent; font-size: 14px; }
-.workspace-shell .dash-ask-hint, .workspace-shell .dash-hero-gap { font-size: 12px; }
+.workspace-shell .dash-ask-hint { font-size: 12px; }
 .workspace-shell .dash-btn { font-size: 12px; min-height: 36px; padding: 8px 14px; border-radius: 7px; }
 .workspace-shell .dash-btn-primary { background: var(--app-accent); color: var(--app-button-text); }
 .workspace-shell .dash-stats { border: 1px solid var(--app-border); border-radius: 12px; background: var(--app-surface); overflow: hidden; }
@@ -292,14 +289,13 @@ h3 { font-size: 20px; font-weight: 550; letter-spacing: -.025em; line-height: 1.
   .workspace-shell .tn-toggle { display: none; }
   .workspace-shell .tn-search { min-width: 0; }
   .workspace-shell .tn-create { width: 34px; height: 34px; padding: 8px; }
-  .workspace-shell .dash { padding-top: 24px; gap: 18px; }
-  .workspace-shell .dash-hero { grid-template-columns: 1fr; gap: 20px; }
-  .workspace-shell .dash-hero-side { align-items: flex-start; flex-direction: row; justify-content: space-between; flex-wrap: wrap; }
-  .workspace-shell .dash-side-label { display: none; }
-  .workspace-shell .dash-hero-title { font-size: 44px; }
-  .workspace-shell .dash-stat { padding: 18px; }
-  .workspace-shell .dash-stat-value { font-size: 36px; }
-  .workspace-shell .dash-memory-pulse { width: 62px; height: 62px; }
+  .workspace-shell .dash { padding: 16px 14px 28px; gap: 16px; }
+  .workspace-shell .dash-hero { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .workspace-shell .dash-hero-title { font-size: clamp(1.9rem, 7.8vw, 2.6rem); }
+  .workspace-shell .dash-stat { min-width: 0; padding: 12px; }
+  .workspace-shell .dash-stat-value { font-size: 30px; }
+  .workspace-shell .dash-stat-label { overflow-wrap: anywhere; }
+  .workspace-shell .dash-grid { grid-template-columns: minmax(0, 1fr); }
   .workspace-shell .dash-card { padding: 18px; }
   .workspace-shell .aph { padding-top: 24px; }
   .workspace-shell .app-page-shell :is(input, select, textarea) { font-size: 16px; }
@@ -345,8 +341,6 @@ h3 { font-size: 20px; font-weight: 550; letter-spacing: -.025em; line-height: 1.
 .doc-shell :is(.doc-method-put, .doc-method-patch) { color: var(--app-warning); background: var(--app-warning-soft); }
 .doc-shell .doc-method-delete { color: var(--app-danger); background: var(--app-danger-soft); }
 @media (max-width: 767px) {
-  .workspace-shell .dash-memory-pulse strong { font-size: 20px; }
-  .workspace-shell .dash-memory-pulse span { font-size: 8px; }
   .hp.edition-public .hp-review-head { gap: 8px; }
   .hp.edition-public .hp-review-decision { flex-wrap: wrap; }
   .hp.edition-public .hp-review-foot { flex-direction: column; gap: 6px; }

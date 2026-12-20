@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useAuth } from "../hooks/useAuth";
 import api from "../services/api";
+import { ArrowRightIcon, SparklesIcon } from "@heroicons/react/24/outline";
 import FirstDecisionPaths from "../components/FirstDecisionPaths";
 import "./UnifiedDashboard.css";
 
@@ -206,7 +207,7 @@ export default function UnifiedDashboard() {
         label: "Auto-captured",
         value: memory.captured,
         sub: memory.convos ? `of ${memory.convos} conversations` : null,
-        to: "/conversations",
+        to: "/conversations?source=github_pr",
       },
     ],
     [memory]
@@ -325,26 +326,26 @@ export default function UnifiedDashboard() {
     <div className="dash">
       <header className="dash-hero">
         <div className="dash-hero-left">
-          <p className="dash-hero-date"><span className="edition-kicker">The workspace journal</span><span aria-hidden="true"> / </span>
-            {new Date().toLocaleDateString(undefined, {
+          <p className="dash-hero-date">{new Date().toLocaleDateString(undefined, {
               weekday: "short",
               month: "short",
               day: "numeric",
             })}
           </p>
           <h1 className="dash-hero-title">
-            {isNewWorkspace ? `Welcome, ${firstName || "there"}` : "Good decisions deserve a memory."}
+            {isNewWorkspace ? `Welcome, ${firstName || "there"}` : "Workspace overview"}
           </h1>
           {isNewWorkspace ? (
             <FirstDecisionPaths />
           ) : (
             <>
               <form className="dash-ask" onSubmit={askSubmit}>
+                <SparklesIcon className="dash-ask-icon" aria-hidden="true" />
                 <input
                   className="dash-ask-input"
                   value={askQuery}
                   onChange={(e) => setAskQuery(e.target.value)}
-                  placeholder="Why did we…"
+                  placeholder="Ask about a decision or project…"
                   aria-label="Ask why"
                 />
                 <button
@@ -359,7 +360,7 @@ export default function UnifiedDashboard() {
                   good question looks like, and this is the one feature
                   nobody has used before. */}
               <p className="dash-ask-hint">
-                try:{" "}
+                Try{" "}
                 <button
                   type="button"
                   className="dash-ask-example"
@@ -368,37 +369,24 @@ export default function UnifiedDashboard() {
                   {EXAMPLE_QUESTION}
                 </button>
               </p>
-              {missingWhy > 0 ? (
-                <p className="dash-hero-gap">
-                  <strong>{missingWhy}</strong> rationale gap{missingWhy === 1 ? "" : "s"}.{" "}
-                  <Link to="/decisions">Review</Link>
-                </p>
-              ) : awaiting.length > 0 ? (
-                <p className="dash-hero-summary">
-                  {awaiting.length} item{awaiting.length === 1 ? "" : "s"} waiting on you.
-                </p>
-              ) : (
-                <p className="dash-hero-summary">No open items waiting on you.</p>
-              )}
             </>
           )}
         </div>
         {!isNewWorkspace && (
           <div className="dash-hero-side">
-            <span className="dash-side-label">The reasoning matters.</span>
-            <Link
-              to="/decisions"
-              className="dash-memory-pulse"
-              style={{ "--dash-progress": `${memory.whyPct ?? 0}%` }}
-              aria-label={`${memory.whyPct ?? 0}% of decisions include rationale`}
-            >
-              <strong>{memory.whyPct === null ? "—" : `${memory.whyPct}%`}</strong>
-              <span>rationale</span>
+            <Link to={missingWhy ? "/decisions?missing=why" : "/decisions"} className="dash-review">
+              <span className="dash-review-label">Decision review <ArrowRightIcon aria-hidden="true" /></span>
+              {loading ? (
+                <span className="dash-review-detail">Loading decisions…</span>
+              ) : missingWhy > 0 ? (
+                <>
+                  <strong>{missingWhy} {missingWhy === 1 ? "decision needs" : "decisions need"} a rationale</strong>
+                  <span className="dash-review-detail">{memory.withWhy} of {memory.decisions} decisions have a rationale</span>
+                </>
+              ) : (
+                <strong>{memory.decisions ? "All decisions have a rationale" : "No decisions recorded yet"}</strong>
+              )}
             </Link>
-            <div className="dash-hero-actions">
-              <Link to="/decisions" className="dash-btn dash-btn-primary">Review</Link>
-              <Link to="/ask" className="dash-btn">Ask Recall</Link>
-            </div>
           </div>
         )}
       </header>
@@ -427,7 +415,7 @@ export default function UnifiedDashboard() {
         {/* Needs your attention */}
         <article className="dash-card dash-card-tall">
           <header className="dash-card-head">
-            <h2>Attention</h2>
+            <h2>Needs your attention</h2>
             <span className="dash-card-count">{awaiting.length}</span>
           </header>
           {loading ? (
@@ -454,7 +442,7 @@ export default function UnifiedDashboard() {
         {/* Pipeline */}
         <article className="dash-card">
           <header className="dash-card-head">
-            <h2>Pipeline</h2>
+            <h2>Conversation status</h2>
             <Link to="/conversations" className="dash-card-link">
               View all
             </Link>

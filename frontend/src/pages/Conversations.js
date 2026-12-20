@@ -11,6 +11,7 @@ import {
   ExclamationTriangleIcon,
   FireIcon,
   HandRaisedIcon,
+  HandThumbUpIcon,
   InboxArrowDownIcon,
   InboxIcon,
   LightBulbIcon,
@@ -268,7 +269,7 @@ function PipelineKPI({ id, title, count, tone, active, onClick }) {
   );
 }
 
-function Row({ c, onDelete }) {
+function Row({ c, onDelete, viewerId }) {
   const { Icon, label } = postTypeMeta(c.post_type);
   const author = c.author || "Anonymous";
   const summary = stripHtml(c.key_takeaway || c.ai_summary || c.content || "");
@@ -318,6 +319,11 @@ function Row({ c, onDelete }) {
           <span>{relativeTime(c.updated_at || c.created_at)}</span>
           <span className="conv-row-dot" />
           <span>{c.reply_count || 0} {c.reply_count === 1 ? "reply" : "replies"}</span>
+          {c.like_count > 0 && (
+            <span className="conv-row-likes">
+              <HandThumbUpIcon aria-hidden="true" /> {c.like_count} {c.like_count === 1 ? "like" : "likes"}
+            </span>
+          )}
           {Array.isArray(c.ai_keywords) && c.ai_keywords.length ? (
             <>
               <span className="conv-row-dot" />
@@ -330,7 +336,7 @@ function Row({ c, onDelete }) {
           ) : null}
         </div>
       </div>
-      <span className="conv-row-trail">
+      {Number(c.author_id) === Number(viewerId) && <span className="conv-row-trail">
         <button
           type="button"
           className="conv-row-del"
@@ -339,12 +345,12 @@ function Row({ c, onDelete }) {
         >
           <TrashIcon />
         </button>
-      </span>
+      </span>}
     </article>
   );
 }
 
-function Bucket({ bucket, items, defaultOpen, onDelete }) {
+function Bucket({ bucket, items, defaultOpen, onDelete, viewerId }) {
   const [open, setOpen] = useState(defaultOpen);
   if (!items.length) return null;
   const { Icon, tone } = bucket;
@@ -362,7 +368,7 @@ function Bucket({ bucket, items, defaultOpen, onDelete }) {
       {open ? (
         <div className="conv-bucket-list">
           {items.map((c) => (
-            <Row key={c.id} c={c} onDelete={onDelete} />
+            <Row key={c.id} c={c} onDelete={onDelete} viewerId={viewerId} />
           ))}
         </div>
       ) : null}
@@ -382,7 +388,8 @@ export default function Conversations() {
   const reviewingCaptures = searchParams.get("source") === "github_pr";
   const [error, setError] = useState("");
   const [search, setSearch] = useState("");
-  const [activeBucket, setActiveBucket] = useState(null); // null = show pipeline, otherwise flat list
+  const [activeBucket, setActiveBucket] = useState(null);
+  const [grouped, setGrouped] = useState(false);
 
   useAgentContextHint({
     kind: "conversations",
@@ -390,7 +397,7 @@ export default function Conversations() {
       ? `Conversations · ${BUCKETS.find((b) => b.id === activeBucket)?.title || activeBucket}`
       : search.trim()
       ? `Conversations · "${search.trim()}"`
-      : "Conversations · Pipeline",
+      : grouped ? "Conversations · Groups" : "Conversations · Recent",
     goalPrefix: activeBucket === "awaitingYou"
       ? "Triage threads waiting on me — what should I respond to first and what's the right outcome? "
       : activeBucket === "readyToDecide"
@@ -442,11 +449,11 @@ export default function Conversations() {
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();
-    if (!q) return conversations;
-    return conversations.filter((c) => {
+    const matches = q ? conversations.filter((c) => {
       const hay = `${c.title || ""} ${c.ai_summary || ""} ${c.key_takeaway || ""} ${c.content || ""} ${(c.ai_keywords || []).join(" ")}`.toLowerCase();
       return hay.includes(q);
-    });
+    }) : conversations;
+    return [...matches].sort((a, b) => new Date(b.updated_at || b.created_at || 0) - new Date(a.updated_at || a.created_at || 0));
   }, [conversations, search]);
 
   const buckets = useMemo(() => categorize(filtered, user?.id), [filtered, user?.id]);
@@ -468,7 +475,6 @@ export default function Conversations() {
       <RecordPageHeader
         breadcrumb={[{ label: "Knoledgr", to: "/" }, { label: "Conversations" }]}
         title="Conversations"
-        subtitle="Questions, proposals, and updates from your workspace."
         actions={
           <Button
             appearance="primary"
@@ -486,7 +492,10 @@ export default function Conversations() {
           <input
             type="search"
             value={search}
-            onChange={(e) => setSearch(e.target.value)}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setActiveBucket(null);
+            }}
             placeholder="Search titles, summaries, and keywords"
             className="atlas-input"
             aria-label="Search conversations"
@@ -551,8 +560,15 @@ export default function Conversations() {
         </EmptyState>
       ) : (
         <>
-          <div className="conv-kpis" role="group" aria-label="Conversation groups">
-            {kpis.map((k) => (
+          {!search.trim() && <div className="conv-viewbar">
+            <div className="conv-views" role="group" aria-label="Conversation view">
+              <button type="button" aria-pressed={!grouped} onClick={() => { setGrouped(false); setActiveBucket(null); }}>Recent</button>
+              <button type="button" aria-pressed={grouped} onClick={() => setGrouped(true)}>Grouped</button>
+            </div>
+          </div>}
+
+          {grouped && !search.trim() && <div className="conv-kpis" role="group" aria-label="Conversation groups">
+            {kpis.filter((k) => k.count || activeBucket === k.id).map((k) => (
               <PipelineKPI
                 key={k.id}
                 {...k}
@@ -560,7 +576,7 @@ export default function Conversations() {
                 onClick={() => setActiveBucket((prev) => (prev === k.id ? null : k.id))}
               />
             ))}
-          </div>
+          </div>}
 
           {activeBucket ? (
             <div className="conv-flat">
@@ -568,9 +584,13 @@ export default function Conversations() {
                 <p className="conv-flat-empty">No conversations in this bucket right now.</p>
               ) : (
                 (buckets[activeBucket] || []).map((c) => (
-                  <Row key={c.id} c={c} onDelete={handleDelete} />
+                  <Row key={c.id} c={c} onDelete={handleDelete} viewerId={user?.id} />
                 ))
               )}
+            </div>
+          ) : !grouped || search.trim() ? (
+            <div className="conv-flat">
+              {filtered.map((c) => <Row key={c.id} c={c} onDelete={handleDelete} viewerId={user?.id} />)}
             </div>
           ) : (
             <div className="conv-pipeline">
@@ -581,6 +601,7 @@ export default function Conversations() {
                   items={buckets[b.id]}
                   defaultOpen={i < 2 || b.id === "awaitingYou" || b.id === "readyToDecide"}
                   onDelete={handleDelete}
+                  viewerId={user?.id}
                 />
               ))}
               {otherItems.length ? (
@@ -595,6 +616,7 @@ export default function Conversations() {
                   items={otherItems}
                   defaultOpen={false}
                   onDelete={handleDelete}
+                  viewerId={user?.id}
                 />
               ) : null}
             </div>

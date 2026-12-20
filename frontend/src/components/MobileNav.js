@@ -309,6 +309,7 @@ export const MobileNav = () => {
   return (
     <>
       <nav
+        aria-label="Mobile navigation"
         style={{
           ...mobileBottomNav,
           background: palette.surface,
@@ -319,6 +320,7 @@ export const MobileNav = () => {
         <div
           style={{
             ...mobileBottomInner,
+            gridTemplateColumns: `repeat(${bottomNavItems.length + 1}, minmax(0, 1fr))`,
             gap: isPhone ? 2 : mobileBottomInner.gap,
             padding: isPhone ? "8px 6px 10px" : mobileBottomInner.padding,
           }}
@@ -623,7 +625,6 @@ const mobileBottomNav = {
 const mobileBottomInner = {
   minHeight: 68,
   display: "grid",
-  gridTemplateColumns: "repeat(6, minmax(0, 1fr))",
   gap: 4,
   padding: "8px 8px 9px",
 };

@@ -42,71 +42,35 @@
   line-height: 1.1;
   color: var(--app-text);
 }
-.dash-hero-summary {
-  margin: 4px 0 0;
-  font-size: 16.5px;
-  color: var(--app-muted);
-}
-.dash-hero-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  align-self: start;
-}
-.dash-hero-side {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 12px;
-  min-width: 168px;
-}
-.dash-memory-pulse {
-  --dash-progress: 0%;
-  position: relative;
-  isolation: isolate;
+.dash-hero-side { min-width: 0; }
+.dash-review {
   display: grid;
-  place-content: center;
-  width: 88px;
-  height: 88px;
-  border-radius: 50%;
-  background: conic-gradient(
-    from -90deg,
-    var(--app-accent) var(--dash-progress),
-    var(--app-border) var(--dash-progress)
-  );
+  gap: 10px;
+  width: clamp(220px, 24vw, 300px);
+  padding: 16px;
+  border: 1px solid var(--app-border);
+  border-radius: 12px;
+  background: var(--app-surface);
   color: var(--app-text);
-  text-align: center;
-  text-decoration: none;
-  box-shadow: 0 12px 28px -20px var(--app-accent);
-  animation: dash-pulse-in 680ms 120ms cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
-  transition: transform 160ms ease, box-shadow 160ms ease;
-}
-.dash-memory-pulse::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 7px;
-  border-radius: inherit;
-  background: var(--app-bg);
-}
-.dash-memory-pulse:hover {
-  transform: translateY(-2px) scale(1.02);
-  box-shadow: 0 16px 32px -18px var(--app-accent);
   text-decoration: none;
 }
-.dash-memory-pulse strong {
-  font-size: 21px;
-  line-height: 1;
-  letter-spacing: -0.04em;
+.dash-review:hover, .dash-review:focus-visible {
+  border-color: var(--app-border-strong);
+  background: var(--app-surface-alt);
+  text-decoration: none;
 }
-.dash-memory-pulse span {
-  margin-top: 5px;
-  font-size: 10px;
-  font-weight: 700;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--app-muted);
+.dash-review-label {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  color: var(--app-accent);
+  font-size: 13px;
+  font-weight: 650;
 }
+.dash-review-label svg, .dash-ask-icon { width: 17px; height: 17px; flex: none; }
+.dash-review strong { font-weight: 620; overflow-wrap: anywhere; }
+.dash-review-detail { font-size: 13px; color: var(--app-muted); }
 
 .dash-btn {
   display: inline-flex;
@@ -538,10 +502,6 @@
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: translateY(0); }
 }
-@keyframes dash-pulse-in {
-  from { opacity: 0; transform: scale(0.82) rotate(-12deg); }
-  to { opacity: 1; transform: scale(1) rotate(0); }
-}
 @keyframes dash-bar-in {
   from { transform: scaleX(0); }
   to { transform: scaleX(1); }
@@ -550,14 +510,7 @@
 @media (max-width: 720px) {
   .dash { padding: 16px 18px 28px; }
   .dash-hero { grid-template-columns: 1fr; }
-  .dash-hero-side {
-    flex-direction: row;
-    align-items: center;
-    justify-content: space-between;
-    width: 100%;
-    min-width: 0;
-  }
-  .dash-memory-pulse { width: 76px; height: 76px; }
+  .dash-review { width: 100%; }
   .dash-hero-title { font-size: 25px; }
 }
 
@@ -596,24 +549,10 @@
 .dash-ask .dash-btn { flex-shrink: 0; }
 .dash-ask .dash-btn:disabled { opacity: 0.5; cursor: default; }
 
-/* The gap, stated as something to do rather than a percentage to admire. */
-.dash-hero-gap {
-  align-self: flex-start;
-  margin: 10px 0 0;
-  padding: 5px 9px;
-  border: 1px solid var(--app-border);
-  border-radius: 999px;
-  background: var(--app-surface-alt);
-  font-size: 12.5px;
-  color: var(--app-muted);
-}
-
-.dash-hero-gap strong { color: var(--app-warning, #ff8b00); }
-.dash-hero-gap a { color: var(--app-text); font-weight: 600; }
-
+.dash-ask-icon { color: var(--app-accent); }
 @media (max-width: 640px) {
-  .dash-ask { flex-wrap: wrap; }
-  .dash-ask-input { width: 100%; }
+  .dash-ask { flex-wrap: nowrap; }
+  .dash-ask-input { width: auto; }
 }
 
 /* One concrete example under the box. An empty field beneath an imperative
@@ -644,7 +583,6 @@
   .dash-hero,
   .dash-stats,
   .dash-card,
-  .dash-memory-pulse,
   .dash-stat-bar > span,
   .dash-skel-row {
     animation: none;
@@ -652,15 +590,13 @@
   .dash-btn,
   .dash-stat,
   .dash-card,
-  .dash-row,
-  .dash-memory-pulse {
+  .dash-row {
     transition: none;
   }
   .dash-btn:hover,
   .dash-stat:hover,
   .dash-card:hover,
-  .dash-row:hover,
-  .dash-memory-pulse:hover {
+  .dash-row:hover {
     transform: none;
   }
 }

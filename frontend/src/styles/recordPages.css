@@ -244,3 +244,15 @@
 .memory-page .memory-grid.memory-grid--collapsed { grid-template-columns: minmax(0, 1fr); }
 .first-decision-paths { margin-block: 16px; }
 .first-decision-paths p { max-width: 48ch; color: var(--app-muted); }
+
+@media (max-width: 767px) {
+  .memory-page { --page-x: 14px; padding-block-start: 16px; }
+  .memory-header { margin-bottom: 16px; }
+  .memory-header-row { gap: 12px; padding-block: 12px 14px; }
+  .memory-title { font-size: clamp(1.9rem, 7.8vw, 2.8rem); line-height: 1.1; }
+  .memory-actions .atlas-btn, .first-decision-paths .atlas-btn { min-height: 44px; white-space: normal; }
+  .memory-grid { gap: 16px; }
+  .memory-reader { padding: 14px; }
+  .memory-tabs .atlas-tab-row { gap: 6px 14px; flex-wrap: wrap; }
+  .memory-tabs .atlas-tab { min-height: 44px; font-size: 14px; }
+}

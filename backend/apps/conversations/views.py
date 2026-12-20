@@ -4,12 +4,12 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.pagination import PageNumberPagination
 from django.db import transaction
-from django.db.models import Q, F
+from django.db.models import Count, Q, F
 from django.utils import timezone
 from django.views.decorators.csrf import csrf_exempt
 from datetime import timedelta
 from django.contrib.contenttypes.models import ContentType
-from .models import Conversation, ConversationReply, ActionItem, Tag
+from .models import Conversation, ConversationReply, ActionItem, Reaction, Tag
 from .tasks import process_conversation_ai
 from .mention_parser import sync_conversation_mentions
 from .reply_service import create_reply
@@ -84,10 +84,16 @@ def conversations(request):
         # Prefetch mentions in one query so the per-row loop doesn't fan out.
         page_list = list(page)
         mention_map = {}
+        likes = {}
         if page_list:
             ids = [c.id for c in page_list]
             for conv in Conversation.objects.filter(id__in=ids).prefetch_related('mentioned_users'):
                 mention_map[conv.id] = list(conv.mentioned_users.values_list('id', flat=True))
+            likes = dict(
+                Reaction.objects.filter(conversation_id__in=ids, reaction_type='agree')
+                .order_by().values('conversation_id').annotate(total=Count('id'))
+                .values_list('conversation_id', 'total')
+            )
 
         conversations_data = []
         for conv in page_list:
@@ -110,6 +116,7 @@ def conversations(request):
                 'source': conv.source,
                 'source_url': conv.source_url,
                 'reply_count': conv.reply_count,
+                'like_count': likes.get(conv.id, 0),
                 'view_count': conv.view_count,
                 'ai_summary': usable_generated_text(conv.ai_summary),
                 'ai_keywords': conv.ai_keywords,

@@ -4,6 +4,7 @@ from datetime import timedelta
 from html import escape
 from .models import Notification, EmailCampaign, EmailCampaignRecipient
 from .email_service import (
+    RetryableNotificationEmailError,
     send_notification_email as send_notification_email_via_resend,
     send_email,
     build_frontend_url,
@@ -30,7 +31,12 @@ def _notification_allowed_for_user(notification, user):
         return False
     return True
 
-@shared_task
+@shared_task(
+    autoretry_for=(RetryableNotificationEmailError,),
+    retry_backoff=2,
+    retry_backoff_max=30,
+    retry_kwargs={'max_retries': 4},
+)
 def send_notification_email(notification_id):
     """Send email for a notification"""
     try:
@@ -58,8 +64,6 @@ def send_notification_email(notification_id):
         return send_notification_email_via_resend(user, notification)
     except Notification.DoesNotExist:
         pass
-    except Exception as e:
-        print(f"Failed to send email: {e}")
 
 
 @shared_task

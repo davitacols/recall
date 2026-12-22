@@ -21,7 +21,7 @@ from .serializers import (
 )
 from .context_manager import ContextManager
 from .mention_parser import sync_conversation_mentions
-from .reply_service import create_reply
+from .reply_service import create_reply, with_like_counts
 from apps.decisions.models import Decision
 from apps.organizations.activity import log_activity
 
@@ -181,8 +181,8 @@ def conversation_replies(request, conversation_id):
         )
     
     if request.method == 'GET':
-        replies = ConversationReply.objects.filter(
-            conversation=conversation
+        replies = with_like_counts(
+            ConversationReply.objects.filter(conversation=conversation), request.user,
         ).select_related('author').prefetch_related('mentioned_users')
         
         serializer = ConversationReplySerializer(replies, many=True)

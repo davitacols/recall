@@ -10,7 +10,7 @@ from .advanced_views import (
     comments_list, comment_detail,
     reminders_list
 )
-from .document_views import documents_list, document_detail, document_search, document_file, document_comments, extract_pdf_text
+from .document_views import documents_list, document_detail, document_search, document_file, document_comments, document_comment_like, extract_pdf_text
 from .missing_elements_views import (
     journey_maps,
     journey_map_detail,
@@ -44,6 +44,7 @@ urlpatterns = [
     path('documents/<int:pk>/file/', document_file, name='document_file'),
     path('documents/<int:pk>/extract-text/', extract_pdf_text, name='extract_pdf_text'),
     path('documents/<int:pk>/comments/', document_comments, name='document_comments'),
+    path('documents/<int:pk>/comments/<int:comment_id>/like/', document_comment_like, name='document_comment_like'),
     path('documents/search/', document_search, name='document_search'),
     path('journeys/', journey_maps, name='journey_maps'),
     path('journeys/<int:map_id>/', journey_map_detail, name='journey_map_detail'),

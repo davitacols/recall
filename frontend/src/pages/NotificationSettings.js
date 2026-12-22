@@ -104,6 +104,24 @@ export default function NotificationSettings() {
     }
   };
 
+  const enableInstantWorkspaceEmail = async () => {
+    setBusyDigest(true);
+    const updates = {
+      email_notifications: true,
+      workspace_activity_notifications: true,
+      digest_frequency: "realtime",
+    };
+    try {
+      await api.put("/api/organizations/settings/notifications/", updates);
+      setSettings((current) => ({ ...current, ...updates }));
+      success("Instant workspace emails enabled");
+    } catch {
+      error("Could not enable instant workspace emails.");
+    } finally {
+      setBusyDigest(false);
+    }
+  };
+
   const handleFrequencyChange = async (frequency) => {
     const prev = settings;
     const nextSettings = { ...settings, digest_frequency: frequency };
@@ -166,6 +184,19 @@ export default function NotificationSettings() {
             </div>
           </div>
         </header>
+
+        {(!settings.workspace_activity_notifications || !settings.email_notifications || settings.digest_frequency !== "realtime") && (
+          <section style={{ ...panel, background: palette.panel, border: `1px solid ${palette.border}` }}>
+            <h2 style={{ ...panelTitle, color: palette.text }}>Instant workspace emails</h2>
+            <p style={{ color: palette.muted }}>
+              Receive new discussions and decision updates as they happen.
+            </p>
+            <button type="button" className="atlas-btn atlas-btn--primary"
+              onClick={enableInstantWorkspaceEmail} disabled={busyDigest || Boolean(busyField)}>
+              Enable instant workspace emails
+            </button>
+          </section>
+        )}
 
         <section style={{ ...panel, background: palette.panel, border: `1px solid ${palette.border}` }}>
           <h2 style={{ ...panelTitle, color: palette.text }}>Channels</h2>

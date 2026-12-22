@@ -11,11 +11,15 @@ from django.core.mail import EmailMultiAlternatives
 logger = logging.getLogger(__name__)
 
 
-def send_email(to_email, subject, html_content, text_content=None, reply_to=None):
+class RetryableNotificationEmailError(Exception):
+    pass
+
+
+def send_email(to_email, subject, html_content, text_content=None, reply_to=None, *, idempotency_key=None):
     if not text_content:
         text_content = html_to_text(html_content)
     support_email = reply_to or get_support_email()
-    entity_ref_id = f"knoledgr-{uuid.uuid4()}"
+    entity_ref_id = idempotency_key or f"knoledgr-{uuid.uuid4()}"
     headers = {
         "X-Entity-Ref-ID": entity_ref_id,
         "X-Auto-Response-Suppress": "OOF, AutoReply",
@@ -52,23 +56,31 @@ def send_email(to_email, subject, html_content, text_content=None, reply_to=None
     if support_email:
         payload["reply_to"] = support_email
 
+    request_headers = {
+        "Authorization": f"Bearer {settings.RESEND_API_KEY}",
+        "Content-Type": "application/json",
+    }
+    if idempotency_key:
+        request_headers["Idempotency-Key"] = idempotency_key
     try:
         response = requests.post(
             "https://api.resend.com/emails",
-            headers={
-                "Authorization": f"Bearer {settings.RESEND_API_KEY}",
-                "Content-Type": "application/json",
-            },
+            headers=request_headers,
             json=payload,
             timeout=20,
         )
-        if not response.ok:
-            logger.error("Resend email failed (%s): %s", response.status_code, response.text)
-            return False
-        return True
-    except Exception:
+    except requests.RequestException as error:
+        if idempotency_key:
+            raise RetryableNotificationEmailError("Resend request failed before confirmation") from error
         logger.exception("Unexpected email error for %s", to_email)
         return False
+
+    if idempotency_key and (response.status_code == 429 or response.status_code >= 500):
+        raise RetryableNotificationEmailError(f"Resend returned HTTP {response.status_code}")
+    if not response.ok:
+        logger.error("Resend email failed (%s): %s", response.status_code, response.text)
+        return False
+    return True
 
 
 def send_notification_email(user, notification):
@@ -92,7 +104,10 @@ def send_notification_email(user, notification):
         cta_url=build_frontend_url(link),
         reason_text=reason,
     )
-    return send_email(user.email, subject, html, text_content=text, reply_to=get_support_email())
+    return send_email(
+        user.email, subject, html, text_content=text, reply_to=get_support_email(),
+        idempotency_key=f"knoledgr-notification-{notification.pk}",
+    )
 
 
 def send_invitation_email(email, token, inviter):

@@ -74,7 +74,7 @@ class User(AbstractUser):
     task_notifications = models.BooleanField(default=True)
     goal_notifications = models.BooleanField(default=True)
     meeting_notifications = models.BooleanField(default=True)
-    workspace_activity_notifications = models.BooleanField(default=False)
+    workspace_activity_notifications = models.BooleanField(default=True)
     digest_frequency = models.CharField(
         max_length=20,
         choices=[

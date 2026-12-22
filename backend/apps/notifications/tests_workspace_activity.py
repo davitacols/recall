@@ -20,7 +20,7 @@ class WorkspaceActivityEmailTests(TestCase):
         self.actor = self.member('publisher', role='admin', workspace_activity_notifications=True)
         self.member_with_instant = self.member('instant-reader', workspace_activity_notifications=True)
         self.member_with_digest = self.member('daily-reader', workspace_activity_notifications=True, digest_frequency='daily')
-        self.member_without_subscription = self.member('unsubscribed-reader')
+        self.member_without_subscription = self.member('unsubscribed-reader', workspace_activity_notifications=False)
         other_org = Organization.objects.create(name='Separate workspace', slug='separate-workspace')
         self.outsider = self.member('outsider', organization=other_org, workspace_activity_notifications=True)
         self.client = APIClient()

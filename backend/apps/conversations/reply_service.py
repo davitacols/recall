@@ -1,5 +1,5 @@
 from django.db import transaction
-from django.db.models import F
+from django.db.models import Count, F, Q
 from django.shortcuts import get_object_or_404
 from rest_framework import serializers
 
@@ -7,6 +7,13 @@ from apps.notifications.helpers import notify_conversation_reply
 
 from .mention_parser import mentioned_members, sync_mentions
 from .models import Conversation, ConversationReply
+
+
+def with_like_counts(queryset, user):
+    return queryset.annotate(
+        like_count=Count('liked_by'),
+        liked=Count('liked_by', filter=Q(liked_by=user)),
+    )
 
 
 class ReplyInput(serializers.Serializer):
@@ -30,15 +37,20 @@ def create_reply(conversation, actor, data):
     serializer.is_valid(raise_exception=True)
     fields = serializer.validated_data
     parent_id = fields.get('parent_reply_id')
-    if parent_id and not conversation.replies.filter(pk=parent_id).exists():
+    parent = None
+    if parent_id:
+        parent = conversation.replies.select_for_update(of=('self',)).select_related('author').filter(pk=parent_id).first()
+    if parent_id and parent is None:
         raise serializers.ValidationError({'parent_reply_id': 'Choose a reply in this conversation.'})
 
     members = mentioned_members(fields['content'], conversation.organization_id)
     reply = ConversationReply(conversation=conversation, author=actor, **fields)
     reply.save(notify_author=False)
     sync_reply_mentions(reply, conversation, members)
-    if not any(member.pk == conversation.author_id and member.mention_notifications for member in members):
-        notify_conversation_reply(reply, conversation)
+    notify_conversation_reply(
+        reply, conversation, parent_author=parent.author if parent else None,
+        mentioned_ids={member.pk for member in members if member.mention_notifications},
+    )
     Conversation.objects.filter(pk=conversation.pk).update(reply_count=F('reply_count') + 1)
     return reply
 

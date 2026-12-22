@@ -1,3 +1,4 @@
+import CommentActions, { buildCommentTree } from "../components/CommentActions";
 import { useEffect, useState } from "react";
 import { Dialog, Menu } from "@headlessui/react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
@@ -58,7 +59,7 @@ function typeMeta(postType) {
   return map[t] || { Icon: ChatBubbleLeftRightIcon };
 }
 
-function ReplyItem({ reply, onEdit, onDelete, onReply, currentUserId }) {
+function ReplyItem({ reply, onEdit, onDelete, onReply, onLike, currentUserId }) {
   const [isEditing, setIsEditing] = useState(false);
   const [editContent, setEditContent] = useState(reply.content);
   const [saving, setSaving] = useState(false);
@@ -90,7 +91,6 @@ function ReplyItem({ reply, onEdit, onDelete, onReply, currentUserId }) {
             </div>
           </div>
           <div className="cd-reply-actions">
-            {!isEditing && <button type="button" className="cd-reply-act" onClick={() => onReply({ id: reply.id, authorName })}>Reply</button>}
             {isOwner && (<>
               <button type="button" className="cd-reply-act" onClick={() => setIsEditing((v) => !v)}>
                 {isEditing ? "Cancel" : "Edit"}
@@ -122,6 +122,8 @@ function ReplyItem({ reply, onEdit, onDelete, onReply, currentUserId }) {
         ) : (
           <div className="cd-reply-body">
             <RichText record content={reply.content} />
+            <CommentActions comment={reply} authorName={authorName} onReply={onReply} onLike={onLike}
+              likeUrl={`/api/conversations/replies/${reply.id}/like/`} />
           </div>
         )}
       </div>
@@ -133,6 +135,7 @@ function ReplyItem({ reply, onEdit, onDelete, onReply, currentUserId }) {
               key={child.id}
               reply={child}
               onReply={onReply}
+              onLike={onLike}
               onEdit={onEdit}
               onDelete={onDelete}
               currentUserId={currentUserId}
@@ -181,7 +184,6 @@ export default function ConversationDetail() {
   );
   const [reactions, setReactions] = useState({ reactions: [], user_reaction: null });
   const [newReply, setNewReply] = useState("");
-  const [replyTo, setReplyTo] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [currentUserId, setCurrentUserId] = useState(null);
@@ -196,7 +198,6 @@ export default function ConversationDetail() {
   const [bookmark, setBookmark] = useState({ on: false, id: null, loading: false });
 
   useEffect(() => {
-    setReplyTo(null);
     setNewReply("");
     const localUser = JSON.parse(localStorage.getItem("user") || "{}");
     setCurrentUserId(localUser.id);
@@ -248,19 +249,18 @@ export default function ConversationDetail() {
     }
   };
 
-  const buildReplyTree = (items) => {
-    const map = {};
-    const roots = [];
-    items.forEach((r) => { map[r.id] = { ...r, children: [] }; });
-    items.forEach((r) => {
-      if (r.parent_reply && map[r.parent_reply]) map[r.parent_reply].children.push(map[r.id]);
-      else roots.push(map[r.id]);
+  const postReply = async (parentId, content) => {
+    const { data } = await api.post(`/api/recall/conversations/${id}/replies/`, {
+      content, ...(parentId ? { parent_reply_id: parentId } : {}),
     });
-    return roots;
+    setReplies((items) => [...items.filter((item) => item.id !== data.id), data]);
   };
 
-  const startReply = (parent) => {
-    setReplyTo(parent);
+  const updateReplyLike = (replyId, state) => {
+    setReplies((items) => items.map((item) => item.id === replyId ? { ...item, ...state } : item));
+  };
+
+  const startReply = () => {
     const composer = document.getElementById("conversation-compose");
     composer?.scrollIntoView({ block: "start" });
     composer?.querySelector("textarea")?.focus({ preventScroll: true });
@@ -271,12 +271,8 @@ export default function ConversationDetail() {
     if (submitting || !newReply.trim()) return;
     setSubmitting(true);
     try {
-      await api.post(`/api/recall/conversations/${id}/replies/`, {
-        content: newReply, ...(replyTo ? { parent_reply_id: replyTo.id } : {}),
-      });
+      await postReply(null, newReply);
       setNewReply("");
-      setReplyTo(null);
-      await fetchReplies();
     } catch (err) {
       addToast(err.response?.data?.content?.[0] || "Could not post your reply. Try again.", "error");
     } finally {
@@ -723,7 +719,7 @@ export default function ConversationDetail() {
                   </button>
                 );
               })}
-              <button type="button" className="cd-react cd-reply-link" onClick={() => startReply(null)}>
+              <button type="button" className="cd-react cd-reply-link" onClick={() => startReply()}>
                 <ChatBubbleLeftIcon aria-hidden="true" /> Reply
               </button>
             </div>
@@ -736,25 +732,21 @@ export default function ConversationDetail() {
             {replyCount === 0 ? (
               <div className="cd-replies-empty">No replies yet. Be the first to respond.</div>
             ) : (
-              buildReplyTree(replies).map((reply) => (
+              buildCommentTree(replies, "parent_reply").map((reply) => (
                 <ReplyItem
                   key={reply.id}
                   reply={reply}
                   onEdit={handleEditReply}
                   onDelete={handleDeleteReply}
-                  onReply={startReply}
+                  onReply={postReply}
+                  onLike={updateReplyLike}
                   currentUserId={currentUserId}
                 />
               ))
             )}
 
             <div className="cd-composer" id="conversation-compose">
-              {replyTo ? (
-                <div className="cd-composer-target">
-                  <a href={`#reply-${replyTo.id}`}>Replying to {replyTo.authorName}</a>
-                  <button type="button" className="cd-reply-act" onClick={() => setReplyTo(null)}>Clear recipient</button>
-                </div>
-              ) : <p className="cd-composer-label">Add a reply</p>}
+              <p className="cd-composer-label">Add a reply</p>
               <form onSubmit={handleSubmitReply}>
                 <RecordTextEditor
                   label="New reply"

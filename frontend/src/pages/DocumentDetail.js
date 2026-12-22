@@ -1,3 +1,4 @@
+import CommentActions, { buildCommentTree } from "../components/CommentActions";
 import React, { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams } from "react-router-dom";
 import {
@@ -37,6 +38,30 @@ function formatDate(value) {
   const d = new Date(value);
   if (isNaN(d.getTime())) return "—";
   return d.toLocaleString(undefined, { month: "short", day: "numeric", year: "numeric", hour: "2-digit", minute: "2-digit" });
+}
+
+function PageComment({ comment, documentId, onLike, onReply }) {
+  const name = comment.user?.full_name || comment.author_name || comment.user_name || "User";
+  return (
+    <div id={`document-comment-${comment.id}`} className="record-notification-target record-page-comment">
+      <div className="record-page-comment-main">
+        <Avatar size="sm" name={name} />
+        <div className="record-page-comment-content">
+          <div><strong>{name}</strong><time dateTime={comment.created_at}>{formatDate(comment.created_at)}</time></div>
+          <div className="record-comment-body"><RichText record content={comment.content || comment.body} /></div>
+          <CommentActions comment={comment} authorName={name} onLike={onLike} onReply={onReply}
+            likeUrl={`/api/business/documents/${documentId}/comments/${comment.id}/like/`} />
+        </div>
+      </div>
+      {comment.children.length > 0 && (
+        <div className="record-page-comment-children">
+          {comment.children.map((child) => (
+            <PageComment key={child.id} comment={child} documentId={documentId} onLike={onLike} onReply={onReply} />
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 export default function DocumentDetail() {
@@ -135,20 +160,28 @@ export default function DocumentDetail() {
     } catch (_) {}
   };
 
+  const postComment = async (parentId, content) => {
+    const res = await fetch(`${apiBase}/api/business/documents/${id}/comments/`, {
+      method: "POST",
+      headers: { ...authHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ content, ...(parentId ? { parent_reply_id: parentId } : {}) }),
+    });
+    if (!res.ok) throw new Error("Could not post your comment. Try again.");
+    const data = await res.json();
+    setComments((items) => [...items.filter((item) => item.id !== data.id), data]);
+  };
+
+  const updateCommentLike = (commentId, state) => {
+    setComments((items) => items.map((item) => item.id === commentId ? { ...item, ...state } : item));
+  };
+
   const handleAddComment = async (e) => {
     e.preventDefault();
     if (postingComment || !newComment.trim()) return;
     setPostingComment(true);
     setCommentError("");
     try {
-      const res = await fetch(`${apiBase}/api/business/documents/${id}/comments/`, {
-        method: "POST",
-        headers: { ...authHeaders(), "Content-Type": "application/json" },
-        body: JSON.stringify({ content: newComment }),
-      });
-      if (!res.ok) throw new Error("Failed to add comment");
-      const data = await res.json();
-      setComments((c) => [...c, data]);
+      await postComment(null, newComment);
       setNewComment("");
       toast.success?.("Comment added");
     } catch (err) {
@@ -358,17 +391,9 @@ export default function DocumentDetail() {
               </div>
             </form>
             <div>
-              {comments.map((c) => (
-                <div key={c.id} id={`document-comment-${c.id}`} className="record-notification-target" style={{ display: "flex", gap: 12, padding: "12px 0", borderBottom: "1px solid var(--app-border-subtle)" }}>
-                  <Avatar size="sm" name={c.user?.full_name || c.author_name || c.user_name || "User"} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 13 }}>
-                      <strong>{c.user?.full_name || c.author_name || c.user_name || "User"}</strong>
-                      <span style={{ marginLeft: 8, color: "var(--app-muted)" }}>{formatDate(c.created_at)}</span>
-                    </div>
-                    <div className="record-comment-body"><RichText record content={c.content || c.body} /></div>
-                  </div>
-                </div>
+              {buildCommentTree(comments, "parent_comment").map((comment) => (
+                <PageComment key={comment.id} comment={comment} documentId={id}
+                  onLike={updateCommentLike} onReply={postComment} />
               ))}
               {comments.length === 0 ? <p style={{ fontSize: 13, color: "var(--app-muted)" }}>No comments yet.</p> : null}
             </div>

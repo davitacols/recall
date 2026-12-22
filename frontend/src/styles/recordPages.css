@@ -256,3 +256,41 @@
   .memory-tabs .atlas-tab-row { gap: 6px 14px; flex-wrap: wrap; }
   .memory-tabs .atlas-tab { min-height: 44px; font-size: 14px; }
 }
+
+.record-comment-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 6px;
+}
+.record-comment-actions button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 5px 10px;
+  border: 1px solid var(--app-border);
+  border-radius: 8px;
+  background: var(--app-surface);
+  color: var(--app-text);
+  font: inherit;
+  font-size: .83rem;
+  cursor: pointer;
+}
+.record-comment-actions button:hover { background: var(--app-surface-alt); }
+.record-comment-actions button[aria-pressed="true"] { background: var(--app-accent-soft); color: var(--app-accent); }
+.record-comment-actions button:disabled { opacity: .65; cursor: default; }
+.record-comment-actions svg { width: 16px; height: 16px; flex: none; }
+.record-inline-reply { margin-top: 10px; }
+.record-inline-reply .record-comment-actions { justify-content: flex-end; }
+.record-comment-actions .record-send-reply { background: var(--app-accent); color: var(--app-button-text); }
+.record-page-comment { padding-block: 12px; border-bottom: 1px solid var(--app-border-subtle); }
+.record-page-comment-main { display: flex; align-items: flex-start; gap: 8px; }
+.record-page-comment-content { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.record-page-comment time { margin-inline-start: 8px; color: var(--app-muted); font-size: .8rem; }
+.record-page-comment-children { margin-inline-start: 12px; padding-inline-start: 8px; border-inline-start: 2px solid var(--app-border); }
+.record-page-comment-children .record-page-comment-children { margin-inline-start: 0; padding-inline-start: 0; border: 0; }
+@media (max-width: 767px) {
+  .record-comment-actions button { min-height: 44px; }
+  .record-page-comment-children { margin-inline-start: 4px; }
+}

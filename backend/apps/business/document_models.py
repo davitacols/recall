@@ -6,6 +6,8 @@ class DocumentComment(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     content = models.TextField()
     mentioned_users = models.ManyToManyField(User, related_name='document_mentions', blank=True)
+    liked_by = models.ManyToManyField(User, related_name='liked_document_comments', blank=True)
+    parent_comment = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)
     
     class Meta:

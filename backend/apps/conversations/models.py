@@ -173,6 +173,7 @@ class ConversationReply(models.Model):
         related_name='child_replies'
     )
     mentioned_users = models.ManyToManyField(User, related_name='mentioned_in_replies', blank=True)
+    liked_by = models.ManyToManyField(User, related_name='liked_conversation_replies', blank=True)
     
     class Meta:
         db_table = 'conversation_replies'

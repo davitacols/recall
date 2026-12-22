@@ -49,8 +49,8 @@ def dispatch_email_notification(notification):
 
 def dispatch_notification(notification):
     """Dispatch both in-app and email channels for a notification."""
-    dispatch_in_app_notification(notification)
     dispatch_email_notification(notification)
+    dispatch_in_app_notification(notification)
 
 def create_notification(user, notification_type, title, message, link=''):
     """

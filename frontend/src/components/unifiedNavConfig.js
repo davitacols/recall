@@ -170,12 +170,14 @@ export function buildUnifiedNavModel({ experienceMode = "standard", canManageInt
 
   const bottomNavItems = [
     { path: homeItem.href, icon: homeItem.icon, label: "Home", match: [homeItem.href] },
+    { path: "/conversations", icon: ChatBubbleLeftRightIcon, label: "Threads", match: ["/conversations"] },
     {
       path: "/decisions",
       icon: DocumentCheckIcon,
       label: "Decisions",
-      match: ["/decisions", "/conversations"],
+      match: ["/decisions"],
     },
+    { path: "/business/documents", icon: DocumentTextIcon, label: "Pages", match: ["/business/documents"] },
     { path: askRecallItem.href, icon: SparklesIcon, label: "Ask", match: [askRecallItem.href] },
   ];
 

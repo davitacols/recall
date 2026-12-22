@@ -4,15 +4,25 @@ Notification helpers for creating notifications on events
 from .models import Notification
 
 
-def notify_conversation_reply(reply, conversation):
-    """Create reply notification for conversation author"""
-    if reply.author_id != conversation.author_id and conversation.author.reply_notifications:
+def notify_record_reply(actor, recipient, title, link, *, mentioned_ids=()):
+    if recipient.is_active and recipient.pk != actor.pk and recipient.reply_notifications and recipient.pk not in mentioned_ids:
         Notification.objects.create(
-            user_id=conversation.author_id,
+            user=recipient,
             notification_type='reply',
-            title=f"New reply from {reply.author.get_full_name() or reply.author.username}"[:255],
-            message=conversation.title,
-            link=f'/conversations/{conversation.id}#reply-{reply.pk}',
+            title=f"New reply from {actor.get_full_name() or actor.username}"[:255],
+            message=title,
+            link=link,
+        )
+
+
+def notify_conversation_reply(reply, conversation, *, parent_author=None, mentioned_ids=()):
+    recipients = {conversation.author_id: conversation.author}
+    if parent_author is not None:
+        recipients[parent_author.pk] = parent_author
+    for recipient in recipients.values():
+        notify_record_reply(
+            reply.author, recipient, conversation.title,
+            f'/conversations/{conversation.id}#reply-{reply.pk}', mentioned_ids=mentioned_ids,
         )
 
 

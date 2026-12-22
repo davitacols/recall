@@ -336,6 +336,7 @@ export const MobileNav = () => {
               <Link
                 key={item.path}
                 to={item.path}
+                aria-current={active ? "page" : undefined}
                 style={{
                   ...mobileNavItem,
                   ...(isPhone ? mobileNavItemPhone : null),

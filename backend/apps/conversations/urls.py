@@ -1,6 +1,6 @@
 from django.urls import path
 from . import views
-from .reply_views import reply_detail
+from .reply_views import reply_detail, reply_like
 from . import linking_views
 from . import search_views
 from . import sentiment_endpoints
@@ -24,6 +24,7 @@ urlpatterns = [
     path('preferences/', views.user_preferences, name='user_preferences'),
     path('badges/', views.user_badges, name='user_badges'),
     path('replies/<int:reply_id>/', reply_detail, name='reply_detail'),
+    path('replies/<int:reply_id>/like/', reply_like, name='reply_like'),
     path('<int:conversation_id>/replies/', views.conversation_replies, name='conversation_replies'),
     path('<int:conversation_id>/history/', views.conversation_history, name='conversation_history'),
     path('<int:conversation_id>/bookmark-status/', views.conversation_bookmark_status, name='conversation_bookmark_status'),

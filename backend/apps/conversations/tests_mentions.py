@@ -61,6 +61,39 @@ class MentionTests(TestCase):
         self.assertIn(response.status_code, (200, 204))
         self.assertEqual(self.client.get('/api/conversations/').data['results'][0]['like_count'], 1)
 
+    def test_reply_likes_are_idempotent_and_private_to_the_workspace(self):
+        reply = ConversationReply.objects.create(conversation=self.thread, author=self.owner, content='A reply.')
+        url = f'/api/conversations/replies/{reply.pk}/like/'
+        for _ in range(2):
+            self.assertEqual(self.client.put(url).data, {'liked': True, 'like_count': 1})
+        listed = self.client.get(self.replies_url).data[0]
+        self.assertTrue(listed['liked'])
+        self.assertEqual(listed['like_count'], 1)
+        self.client.force_authenticate(self.outsider)
+        self.assertEqual(self.client.delete(url).status_code, 404)
+        self.client.force_authenticate(self.actor)
+        self.assertEqual(self.client.delete(url).data, {'liked': False, 'like_count': 0})
+
+    def test_page_comment_can_be_liked_and_replied_to(self):
+        doc = Document.objects.create(organization=self.org, title='Release notes', content='Draft')
+        parent = DocumentComment.objects.create(document=doc, user=self.owner, content='A comment.')
+        url = f'/api/business/documents/{doc.pk}/comments/'
+        like_url = f'{url}{parent.pk}/like/'
+        self.assertEqual(self.client.put(like_url).data, {'liked': True, 'like_count': 1})
+        response = self.client.post(url, {'content': 'A reply.', 'parent_reply_id': parent.pk}, format='json')
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertEqual(response.data['parent_comment'], parent.pk)
+        other_doc = Document.objects.create(organization=self.org, title='Separate notes', content='Draft')
+        response = self.client.post(
+            f'/api/business/documents/{other_doc.pk}/comments/',
+            {'content': 'A reply.', 'parent_reply_id': parent.pk}, format='json',
+        )
+        self.assertEqual(response.status_code, 404)
+        rows = {row['id']: row for row in self.client.get(url).data}
+        self.assertTrue(rows[parent.pk]['liked'])
+        self.assertEqual(rows[parent.pk]['like_count'], 1)
+        self.assertEqual(self.client.delete(like_url).data, {'liked': False, 'like_count': 0})
+
     def test_unified_reply_records_exact_mentions_and_sends_one_alert_per_recipient(self):
         handle = self.mentioned.username
         content = f'Please check **@{handle}**, @{handle}. Also @thread-owner @reply-author @outside-user @inactive-user.'

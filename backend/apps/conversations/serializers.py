@@ -52,12 +52,14 @@ class ActionItemSerializer(serializers.ModelSerializer):
 class ConversationReplySerializer(serializers.ModelSerializer):
     author = UserSerializer(read_only=True)
     mentioned_users = UserSerializer(many=True, read_only=True)
+    like_count = serializers.IntegerField(read_only=True, default=0)
+    liked = serializers.BooleanField(read_only=True, default=False)
     
     class Meta:
         model = ConversationReply
         fields = [
             'id', 'content', 'author', 'created_at', 'updated_at',
-            'is_ai_generated', 'parent_reply', 'mentioned_users'
+            'is_ai_generated', 'parent_reply', 'mentioned_users', 'like_count', 'liked'
         ]
 
 

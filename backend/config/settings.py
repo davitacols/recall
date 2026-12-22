@@ -269,6 +269,11 @@ CACHES = {
     }
 }
 NOTIFICATIONS_USE_CELERY = _env_bool('NOTIFICATIONS_USE_CELERY', default=True)
+NOTIFICATION_EMAIL_QUEUE = config('NOTIFICATION_EMAIL_QUEUE', default='').strip()
+if NOTIFICATION_EMAIL_QUEUE:
+    CELERY_TASK_ROUTES = {
+        'apps.notifications.tasks.send_notification_email': {'queue': NOTIFICATION_EMAIL_QUEUE},
+    }
 
 # AI Configuration
 # AWS settings removed with Cognito — nothing else in the codebase used them.

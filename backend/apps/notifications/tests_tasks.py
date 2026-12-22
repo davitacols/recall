@@ -1,6 +1,6 @@
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from apps.organizations.models import Organization, User
 from .models import Notification
@@ -54,6 +54,22 @@ class NotificationTaskTests(TestCase):
         with patch('apps.notifications.tasks.send_notification_email_via_resend') as mock_send:
             send_notification_email(notification.id)
             mock_send.assert_not_called()
+
+    @override_settings(RESEND_API_KEY='test-key')
+    @patch('apps.notifications.email_service.requests.post')
+    def test_provider_throttling_retries_with_the_same_request(self, post):
+        self.user.digest_frequency = 'realtime'
+        self.user.save(update_fields=['digest_frequency'])
+        note = Notification.objects.create(
+            user=self.user, notification_type='decision', title='Decision updated', message='A decision changed.',
+        )
+        post.side_effect = [Mock(status_code=429), Mock(status_code=200, ok=True)]
+        result = send_notification_email.apply(args=(note.pk,), throw=False)
+        self.assertTrue(result.get())
+        self.assertEqual(post.call_count, 2)
+        first, retry = post.call_args_list
+        self.assertEqual(first.kwargs['headers']['Idempotency-Key'], f'knoledgr-notification-{note.pk}')
+        self.assertEqual(first, retry)
 
     def test_digest_email_contains_item_deep_links(self):
         Notification.objects.create(

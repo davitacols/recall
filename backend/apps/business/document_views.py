@@ -1,7 +1,7 @@
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
-from rest_framework import serializers, status
+from rest_framework import status
 from django.shortcuts import get_object_or_404
 from django.http import HttpResponse
 from django.utils import timezone
@@ -13,6 +13,8 @@ from .document_models import Document, DocumentComment
 from .models import Goal, Meeting, Task
 from apps.knowledge.unified_models import UnifiedActivity
 from apps.conversations.mention_parser import mentioned_members, sync_mentions
+from apps.conversations.reply_service import ReplyInput, with_like_counts
+from apps.notifications.helpers import notify_record_reply
 
 VALID_DOCUMENT_TYPES = {choice[0] for choice in Document.DOCUMENT_TYPES}
 
@@ -284,33 +286,60 @@ def document_comments(request, pk):
     document = get_object_or_404(Document, pk=pk, organization=request.user.organization)
     
     if request.method == 'GET':
-        comments = DocumentComment.objects.filter(document=document)
+        comments = with_like_counts(document.comments.all(), request.user).select_related('user')
         data = [{
             'id': c.id,
             'content': c.content,
             'user': {'id': c.user.id, 'full_name': c.user.get_full_name()},
-            'created_at': c.created_at
+            'created_at': c.created_at,
+            'parent_comment': c.parent_comment_id,
+            'liked': bool(c.liked),
+            'like_count': c.like_count,
         } for c in comments]
         return Response(data)
     
     elif request.method == 'POST':
-        content = serializers.CharField(trim_whitespace=False).run_validation(
-            request.data.get('content', serializers.empty),
-        )
-        if not content.strip():
-            return Response({'content': ['Write a comment before posting.']}, status=status.HTTP_400_BAD_REQUEST)
+        serializer = ReplyInput(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        content = serializer.validated_data['content']
+        parent_id = serializer.validated_data.get('parent_reply_id')
 
         with transaction.atomic():
-            comment = DocumentComment.objects.create(document=document, user=request.user, content=content)
-            members = mentioned_members(content, document.organization_id)
-            sync_mentions(
-                comment, members, request.user, document.title,
-                f'/business/documents/{document.pk}#document-comment-{comment.pk}',
+            parent = get_object_or_404(document.comments.select_for_update(), pk=parent_id) if parent_id else None
+            comment = DocumentComment.objects.create(
+                document=document, user=request.user, content=content, parent_comment=parent,
             )
+            members = mentioned_members(content, document.organization_id)
+            link = f'/business/documents/{document.pk}#document-comment-{comment.pk}'
+            sync_mentions(comment, members, request.user, document.title, link)
+            if parent:
+                notify_record_reply(
+                    request.user, parent.user, document.title, link,
+                    mentioned_ids={member.pk for member in members if member.mention_notifications},
+                )
 
         return Response({
             'id': comment.id,
             'content': comment.content,
             'user': {'id': request.user.id, 'full_name': request.user.get_full_name()},
-            'created_at': comment.created_at
+            'created_at': comment.created_at,
+            'parent_comment': comment.parent_comment_id,
+            'liked': False,
+            'like_count': 0,
         }, status=status.HTTP_201_CREATED)
+
+
+@api_view(['PUT', 'DELETE'])
+@permission_classes([IsAuthenticated])
+@transaction.atomic
+def document_comment_like(request, pk, comment_id):
+    comment = get_object_or_404(
+        DocumentComment.objects.select_for_update(of=('self',)), pk=comment_id,
+        document_id=pk, document__organization_id=request.user.organization_id,
+    )
+    liked = request.method == 'PUT'
+    if liked:
+        comment.liked_by.add(request.user)
+    else:
+        comment.liked_by.remove(request.user)
+    return Response({'liked': liked, 'like_count': comment.liked_by.count()})

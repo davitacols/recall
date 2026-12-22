@@ -12,7 +12,7 @@ from django.contrib.contenttypes.models import ContentType
 from .models import Conversation, ConversationReply, ActionItem, Reaction, Tag
 from .tasks import process_conversation_ai
 from .mention_parser import sync_conversation_mentions
-from .reply_service import create_reply
+from .reply_service import create_reply, with_like_counts
 from apps.organizations.activity import log_activity
 from apps.organizations.models import User
 from apps.knowledge.ai_provider import AIUnavailable, require_workspace_ai
@@ -192,7 +192,9 @@ def conversation_replies(request, conversation_id):
                        status=status.HTTP_404_NOT_FOUND)
     
     if request.method == 'GET':
-        replies = ConversationReply.objects.filter(conversation=conversation)
+        replies = with_like_counts(
+            ConversationReply.objects.filter(conversation=conversation), request.user,
+        ).select_related('author')
         replies_data = []
         for reply in replies:
             replies_data.append({
@@ -203,7 +205,9 @@ def conversation_replies(request, conversation_id):
                 'author_avatar': reply.author.avatar.url if reply.author.avatar else None,
                 'created_at': reply.created_at,
                 'is_ai_generated': reply.is_ai_generated,
-                'parent_reply': reply.parent_reply_id
+                'parent_reply': reply.parent_reply_id,
+                'like_count': reply.like_count,
+                'liked': bool(reply.liked),
             })
         
         return Response(replies_data)

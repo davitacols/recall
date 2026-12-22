@@ -1,5 +1,5 @@
 import CommentActions, { buildCommentTree } from "../components/CommentActions";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Dialog, Menu } from "@headlessui/react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import {
@@ -21,6 +21,7 @@ import {
   SparklesIcon,
   StarIcon,
   TrashIcon,
+  XMarkIcon,
 } from "@heroicons/react/24/outline";
 import { StarIcon as StarSolidIcon } from "@heroicons/react/24/solid";
 import RecordDetailsToggle from "../components/RecordDetailsToggle";
@@ -40,6 +41,8 @@ import { useAgentContextHint } from "../components/AgentDock";
 import "./ConversationDetail.css";
 import "../components/RecordSidebar.css";
 import "../styles/recordPages.css";
+
+const COMPACT_DETAILS_QUERY = "(max-width: 1100px)";
 
 const REACTIONS = [
   { type: "agree", Icon: HandThumbUpIcon, label: "Like" },
@@ -164,12 +167,35 @@ export default function ConversationDetail() {
   const [resolutionError, setResolutionError] = useState("");
   const [contextRefresh, setContextRefresh] = useState(0);
   const [detailsOpen, setDetailsOpen] = useState(true);
-  const [replies, setReplies] = useState([]);
+  const [compactDetails, setCompactDetails] = useState(() => window.matchMedia(COMPACT_DETAILS_QUERY).matches);
+  const [detailsSheetOpen, setDetailsSheetOpen] = useState(false);
+  const detailsButton = useRef(null);
+
+  const closeDetailsSheet = () => {
+    setDetailsSheetOpen(false);
+    requestAnimationFrame(() => detailsButton.current?.focus({ preventScroll: true }));
+  };
+
   useEffect(() => {
-    if (!/^#reply-\d+$/.test(hash) || !replies.length) return;
+    const query = window.matchMedia(COMPACT_DETAILS_QUERY);
+    const update = () => {
+      setCompactDetails(query.matches);
+      setDetailsSheetOpen(false);
+    };
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => setDetailsSheetOpen(false), [id]);
+  const [replies, setReplies] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const hasLinkedReply = replies.some((reply) => `#reply-${reply.id}` === hash);
+  useEffect(() => {
+    if (!hasLinkedReply || loading) return;
     const frame = requestAnimationFrame(() => document.getElementById(hash.slice(1))?.scrollIntoView({ block: "start" }));
     return () => cancelAnimationFrame(frame);
-  }, [hash, replies]);
+  }, [id, hash, hasLinkedReply, loading]);
 
   // Frame the agent dock around this conversation thread.
   useAgentContextHint(
@@ -184,7 +210,6 @@ export default function ConversationDetail() {
   );
   const [reactions, setReactions] = useState({ reactions: [], user_reaction: null });
   const [newReply, setNewReply] = useState("");
-  const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [currentUserId, setCurrentUserId] = useState(null);
 
@@ -263,7 +288,8 @@ export default function ConversationDetail() {
   const startReply = () => {
     const composer = document.getElementById("conversation-compose");
     composer?.scrollIntoView({ block: "start" });
-    composer?.querySelector("textarea")?.focus({ preventScroll: true });
+    const input = composer?.querySelector("textarea");
+    (input?.getClientRects().length ? input : composer)?.focus({ preventScroll: true });
   };
 
   const handleSubmitReply = async (e) => {
@@ -468,17 +494,18 @@ export default function ConversationDetail() {
     if (!block) return;
     setEditTitle(conversation?.title || "");
     setEditContent(`${base}${block}`);
+    setDetailsSheetOpen(false);
     setIsEditingPost(true);
     addToast("AI draft added to the editor", "success");
   };
 
   if (loading) {
-    return <div className="cd"><div className="cd-loading"><div className="cd-spinner" /></div></div>;
+    return <div className="conversation-detail memory-page"><div className="cd-loading"><div className="cd-spinner" /></div></div>;
   }
 
   if (!conversation) {
     return (
-      <div className="cd">
+      <div className="conversation-detail memory-page">
         <Link to="/conversations" className="cd-back"><ArrowLeftIcon /> All conversations</Link>
         <div className="cd-card">
           <h1 className="cd-title" style={{ fontSize: 20 }}>Conversation not found</h1>
@@ -494,7 +521,6 @@ export default function ConversationDetail() {
   const avatarUrl = getAvatarUrl(conversation.author?.avatar || conversation.author_avatar);
   const fallbackAvatar = getAvatarUrl(conversation.author?.avatar_url);
   const replyCount = replies.length;
-  const reactionTotal = (reactions.reactions || []).reduce((a, r) => a + (r.count || 0), 0);
   const type = (conversation.post_type || "discussion").replace("_", " ");
   const { Icon: TypeIcon } = typeMeta(conversation.post_type);
   const createdLabel = new Date(conversation.created_at).toLocaleDateString();
@@ -510,89 +536,39 @@ export default function ConversationDetail() {
 
   const askQuestion = `For the conversation titled "${conversation.title || "Untitled conversation"}", what needs a response, decision, or follow-up next?`;
 
+  const contextSections = (
+    <>
+      <section className="record-section">
+        <h2 className="record-heading"><InformationCircleIcon aria-hidden="true" />Dates</h2>
+        <dl className="record-metadata">
+          <div><dt>Created</dt><dd>{createdLabel}</dd></div>
+          {updatedLabel !== createdLabel && <div><dt>Updated</dt><dd>{updatedLabel}</dd></div>}
+        </dl>
+        <QuickLink
+          sourceType="conversations.conversation"
+          sourceId={id}
+          onLinked={() => setContextRefresh((current) => current + 1)}
+        />
+      </section>
+
+      <AIAssistant key={id} content={conversation?.content} contentType="conversation" onApply={handleApplyAI} />
+      <ContextPanel key={id} contentType="conversations.conversation" objectId={id} refreshKey={contextRefresh} />
+    </>
+  );
+
   return (
-    <div className="cd memory-page memory-page--conversations">
-      <Link to="/conversations" className="cd-back"><ArrowLeftIcon /> All conversations</Link>
-
-      <header className="cd-head">
-        {captured ? (
-          <div className="cd-origin">
-            <InboxArrowDownIcon />
-            <span>
-              Captured from a merged pull request.
-            </span>
-            {conversation.source_url ? (
-              <a href={conversation.source_url} target="_blank" rel="noreferrer noopener">
-                {prNumber ? `View PR #${prNumber}` : "View on GitHub"}
-              </a>
-            ) : null}
-          </div>
-        ) : null}
-
-        <div className="cd-head-meta">
-          <span className="cd-type-badge">
-            <TypeIcon /> {type}
-          </span>
-          {conversation.is_closed && <span className="cd-type-badge"><CheckCircleIcon /> Resolved</span>}
-          <span style={{ fontSize: 12.5, color: "var(--app-muted)" }}>
-            <a href="#conversation-replies">{replyCount} {captured && "workspace "}{replyCount === 1 ? "reply" : "replies"}</a> · {reactionTotal} {reactionTotal === 1 ? "reaction" : "reactions"}
-          </span>
-        </div>
-
-        {isEditingPost ? (
-          <input className="cd-title-input" aria-label="Conversation title" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
-        ) : (
-          <h1 className="cd-title">{conversation.title}</h1>
-        )}
-
-        <div className="cd-byline">
-          <Avatar name={authorName} src={avatarUrl} fallbackSrc={fallbackAvatar} />
-          <div>
-            <div className="cd-byline-name">{authorName}</div>
-            <div className="cd-byline-meta">
-              {captured ? "Recorded for the workspace · " : "Created "}
-              {createdLabel}{updatedLabel !== createdLabel && ` · Updated ${updatedLabel}`}
-            </div>
-          </div>
-        </div>
-
-        <div className="cd-actions">
-          {detailsOpen && <a className="cd-btn cd-context-jump" href="#conversation-context">Jump to details</a>}
-          {/* Convert is the one deliberate act in the whole loop, and it was
-              styled as a secondary next to Ask Recall. When the conversation
-              has already been converted there is nothing to press: the button
-              would return "a decision already exists", so it becomes a link to
-              the decision instead. */}
-          {decisionId ? (
-            <Link to={`/decisions/${decisionId}`} className="cd-btn cd-btn-primary">
-              <CheckCircleIcon /> Recorded as DEC-{decisionId}
-            </Link>
-          ) : openDraft ? (
-            <Link to={`/proposals#draft-${conversation.decision_draft.id}`} className="cd-btn cd-btn-primary">
-              <CheckCircleIcon /> Review decision draft
-            </Link>
+    <div className="conversation-detail memory-page memory-page--conversations">
+      <div className="cd-toolbar">
+        <Link to="/conversations" className="cd-back"><ArrowLeftIcon aria-hidden="true" /> Conversations</Link>
+        <div className="cd-toolbar-actions">
+          {compactDetails ? (
+            <button type="button" className="cd-btn" ref={detailsButton} aria-haspopup="dialog" onClick={() => setDetailsSheetOpen(true)}>
+              <InformationCircleIcon aria-hidden="true" /> Details
+            </button>
           ) : (
-            <button type="button" className="cd-btn cd-btn-primary" onClick={() => openResolution(true)}>
-              <CheckCircleIcon /> Record decision
-            </button>
+            <RecordDetailsToggle open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)}
+              controls="conversation-context" className="cd-btn" />
           )}
-          {!conversation.is_closed && !conversation.is_archived && !conversation.is_draft && !isEditingPost && (
-            <button type="button" className="cd-btn" onClick={() => openResolution(false)}>
-              Resolve conversation
-            </button>
-          )}
-          {isEditingPost && (
-            <>
-              <button type="button" className="cd-btn cd-btn-primary" onClick={handleEditPost} disabled={savingPost}>
-                {savingPost ? "Saving…" : "Save changes"}
-              </button>
-              <button type="button" className="cd-btn" onClick={() => { setIsEditingPost(false); setEditTitle(conversation.title || ""); setEditContent(conversation.content || ""); }}>
-                Cancel
-              </button>
-            </>
-          )}
-          <RecordDetailsToggle open={detailsOpen} onToggle={() => setDetailsOpen((open) => !open)}
-            controls="conversation-context" className="cd-btn cd-details-toggle" />
           <Menu as="div" className="cd-more">
             <Menu.Button className="cd-btn cd-more-toggle" aria-label="More conversation actions">
               <EllipsisHorizontalIcon aria-hidden="true" />
@@ -618,6 +594,83 @@ export default function ConversationDetail() {
               ))}
             </Menu.Items>
           </Menu>
+        </div>
+      </div>
+
+      <header className="cd-head">
+        {captured ? (
+          <div className="cd-origin">
+            <InboxArrowDownIcon />
+            <span>
+              Captured from a merged pull request.
+            </span>
+            {conversation.source_url ? (
+              <a href={conversation.source_url} target="_blank" rel="noreferrer noopener">
+                {prNumber ? `View PR #${prNumber}` : "View on GitHub"}
+              </a>
+            ) : null}
+          </div>
+        ) : null}
+
+        <div className="cd-head-meta">
+          <span className="cd-type-badge">
+            <TypeIcon aria-hidden="true" /> {type}
+          </span>
+          {conversation.is_closed && <span className="cd-type-badge"><CheckCircleIcon aria-hidden="true" /> Resolved</span>}
+          <a className="cd-reply-count" href="#conversation-replies">
+            {replyCount} {captured && "workspace "}{replyCount === 1 ? "reply" : "replies"}
+          </a>
+        </div>
+
+        {isEditingPost ? (
+          <input className="cd-title-input" aria-label="Conversation title" value={editTitle} onChange={(e) => setEditTitle(e.target.value)} />
+        ) : (
+          <h1 className="cd-title">{conversation.title}</h1>
+        )}
+
+        <div className="cd-header-footer">
+          <div className="cd-byline">
+            <Avatar name={authorName} src={avatarUrl} fallbackSrc={fallbackAvatar} />
+            <div>
+              <div className="cd-byline-name">{authorName}</div>
+              <div className="cd-byline-meta">
+                {captured ? "Recorded for the workspace · " : "Created "}
+                {createdLabel}
+                {updatedLabel !== createdLabel && ` · Updated ${updatedLabel}`}
+              </div>
+            </div>
+          </div>
+
+          <div className="cd-outcome-actions">
+            {decisionId ? (
+              <Link to={`/decisions/${decisionId}`} className="cd-btn cd-btn-primary">
+                <CheckCircleIcon /> Recorded as DEC-{decisionId}
+              </Link>
+            ) : openDraft ? (
+              <Link to={`/proposals#draft-${conversation.decision_draft.id}`} className="cd-btn cd-btn-primary">
+                <CheckCircleIcon /> Review decision draft
+              </Link>
+            ) : (
+              <button type="button" className="cd-btn cd-btn-primary" onClick={() => openResolution(true)}>
+                <CheckCircleIcon /> Record decision
+              </button>
+            )}
+            {!conversation.is_closed && !conversation.is_archived && !conversation.is_draft && !isEditingPost && (
+              <button type="button" className="cd-btn" onClick={() => openResolution(false)}>
+                Resolve conversation
+              </button>
+            )}
+            {isEditingPost && (
+              <>
+                <button type="button" className="cd-btn cd-btn-primary" onClick={handleEditPost} disabled={savingPost}>
+                  {savingPost ? "Saving…" : "Save changes"}
+                </button>
+                <button type="button" className="cd-btn" onClick={() => { setIsEditingPost(false); setEditTitle(conversation.title || ""); setEditContent(conversation.content || ""); }}>
+                  Cancel
+                </button>
+              </>
+            )}
+          </div>
         </div>
       </header>
 
@@ -684,8 +737,8 @@ export default function ConversationDetail() {
         </div>
       </Dialog>
 
-      <div className={detailsOpen ? "cd-layout" : "cd-layout cd-layout--collapsed"}>
-        <div className="cd-main">
+      <div className={compactDetails || !detailsOpen ? "cd-layout cd-layout--collapsed" : "cd-layout"}>
+        <div className="cd-thread">
           {conversation.is_closed && conversation.closure_summary && (
             <section className="cd-card cd-resolution" aria-labelledby="conversation-resolution-heading">
               <h2 id="conversation-resolution-heading">Resolution</h2>
@@ -693,7 +746,7 @@ export default function ConversationDetail() {
             </section>
           )}
           {/* Original post */}
-          <section className="cd-card memory-reader">
+          <article className="cd-card cd-original">
             {isEditingPost ? (
               <RecordTextEditor label="Conversation body" inputComponent={MentionTagInput} className="cd-edit-area" value={editContent} onChange={(e) => setEditContent(e.target.value)} rows={10} />
             ) : (
@@ -702,32 +755,36 @@ export default function ConversationDetail() {
               </div>
             )}
 
-            <div className="cd-reactions">
-              {REACTIONS.map(({ type: rt, Icon, label }) => {
-                const count = (reactions.reactions || []).find((r) => r.reaction_type === rt)?.count || 0;
-                const on = reactions.user_reaction === rt;
-                return (
-                  <button
-                    key={rt}
-                    type="button"
-                    className={`cd-react ${rt} ${on ? "is-on" : ""}`}
-                    aria-pressed={on}
-                    onClick={() => handleReaction(rt)}
-                    disabled={reactionLoading}
-                  >
-                    <Icon /> {label} <span className="cd-react-count">{count}</span>
-                  </button>
-                );
-              })}
-              <button type="button" className="cd-react cd-reply-link" onClick={() => startReply()}>
+            <div className="cd-post-footer">
+              <div className="cd-reactions" role="group" aria-label="Conversation reactions">
+                {REACTIONS.map(({ type: rt, Icon, label }) => {
+                  const count = (reactions.reactions || []).find((r) => r.reaction_type === rt)?.count || 0;
+                  const on = reactions.user_reaction === rt;
+                  return (
+                    <button
+                      key={rt}
+                      type="button"
+                      className={`cd-react ${rt} ${on ? "is-on" : ""}`}
+                      aria-pressed={on}
+                      onClick={() => handleReaction(rt)}
+                      disabled={reactionLoading}
+                    >
+                      <Icon aria-hidden="true" /> {label} <span className="cd-react-count">{count}</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <button type="button" className="cd-btn" onClick={startReply}>
                 <ChatBubbleLeftIcon aria-hidden="true" /> Reply
               </button>
             </div>
-          </section>
+          </article>
 
           {/* Replies */}
           <section className="cd-card" id="conversation-replies">
-            <h2 className="cd-replies-head"><ChatBubbleLeftIcon /> {captured ? "Workspace replies" : "Replies"} ({replyCount})</h2>
+            <div className="cd-thread-heading">
+              <h2 className="cd-replies-head"><ChatBubbleLeftIcon aria-hidden="true" /> {captured ? "Workspace replies" : "Replies"} ({replyCount})</h2>
+            </div>
 
             {replyCount === 0 ? (
               <div className="cd-replies-empty">No replies yet. Be the first to respond.</div>
@@ -745,7 +802,7 @@ export default function ConversationDetail() {
               ))
             )}
 
-            <div className="cd-composer" id="conversation-compose">
+            <div className="cd-composer" id="conversation-compose" tabIndex={-1}>
               <p className="cd-composer-label">Add a reply</p>
               <form onSubmit={handleSubmitReply}>
                 <RecordTextEditor
@@ -766,25 +823,28 @@ export default function ConversationDetail() {
           </section>
         </div>
 
-        <aside className="cd-rail" id="conversation-context" aria-label="Conversation context" tabIndex={-1} hidden={!detailsOpen}>
-          <section className="record-section">
-            <h2 className="record-heading"><InformationCircleIcon aria-hidden="true" />Details</h2>
-            <dl className="record-metadata">
-              <div><dt>Created</dt><dd>{createdLabel}</dd></div>
-              {updatedLabel !== createdLabel && <div><dt>Updated</dt><dd>{updatedLabel}</dd></div>}
-              <div><dt>Activity</dt><dd><a href="#conversation-replies">Replies ({replyCount})</a></dd></div>
-            </dl>
-            <QuickLink
-              sourceType="conversations.conversation"
-              sourceId={id}
-              onLinked={() => setContextRefresh((current) => current + 1)}
-            />
-          </section>
-
-          <AIAssistant key={id} content={conversation?.content} contentType="conversation" onApply={handleApplyAI} />
-          <ContextPanel key={id} contentType="conversations.conversation" objectId={id} refreshKey={contextRefresh} />
-        </aside>
+        {!compactDetails && (
+          <aside className="cd-rail" id="conversation-context" aria-label="Conversation details" hidden={!detailsOpen}>
+            {contextSections}
+          </aside>
+        )}
       </div>
+      {compactDetails && (
+        <Dialog open={detailsSheetOpen} onClose={closeDetailsSheet} unmount={false} className="record-dialog">
+          <div className="record-dialog-backdrop" aria-hidden="true" />
+          <div className="cd-sheet-position">
+            <Dialog.Panel className="cd-sheet-panel">
+              <div className="cd-sheet-header">
+                <Dialog.Title>Conversation details</Dialog.Title>
+                <button type="button" className="cd-btn" aria-label="Close details" onClick={closeDetailsSheet}>
+                  <XMarkIcon aria-hidden="true" />
+                </button>
+              </div>
+              <div className="cd-sheet-content">{contextSections}</div>
+            </Dialog.Panel>
+          </div>
+        </Dialog>
+      )}
     </div>
   );
 }

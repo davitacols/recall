@@ -79,18 +79,14 @@
 .memory-page .conv-row-title { text-decoration: none; color: var(--app-text); }
 .memory-page .conv-row-title:hover { text-decoration: underline; text-underline-offset: 3px; }
 .memory-page .conv-row-takeaway { color: var(--app-muted); font-size: .85rem; }
-.memory-page .cd-head { margin-bottom: 20px; padding-bottom: 18px; border-bottom: 1px solid var(--app-border); }
-.memory-page .cd-head .cd-title { font: 400 clamp(2.35rem, 4.5vw, 4.3rem)/1.02 var(--font-editorial, Georgia, serif); letter-spacing: -.03em; overflow-wrap: anywhere; }
-.memory-page .cd-layout, .memory-page .di-grid { grid-template-columns: minmax(0, 1fr) minmax(230px, 285px); }
-.memory-page .cd-card { box-shadow: none; }
-.memory-page .cd-content { padding: 0; background: transparent; }
+.memory-page .di-grid { grid-template-columns: minmax(0, 1fr) minmax(230px, 285px); }
 .memory-page .di-panel { border-radius: 15px; padding: clamp(15px, 2.4vw, 28px); }
 .memory-page .di-panel-title { font-size: .97rem; }
 .memory-page .di-panel--why { background: var(--record-tint); }
 .memory-page .di-detail { padding: 0; border: 0; background: transparent; }
 .memory-page .di-side { position: static; overflow: visible; max-height: none; }
 @media (max-width: 1000px) {
-  .memory-grid, .memory-page .cd-layout, .memory-page .di-grid { grid-template-columns: minmax(0,1fr); }
+  .memory-grid, .memory-page .di-grid { grid-template-columns: minmax(0,1fr); }
   .memory-rail { border-inline-start: 0; border-top: 1px solid var(--app-border); padding: 14px 0 0; }
   .memory-open-context { display: inline-flex; }
 }
@@ -106,7 +102,6 @@
 .memory-page .conv-toolbar { padding-top: 0; }
 .memory-page .conv-kpi-title { letter-spacing: 0; text-transform: none; }
 .memory-page .conv-kpi.is-active { background: var(--record-tint); border-color: var(--record-accent); }
-.memory-page .cd-head-meta a { color: var(--app-link); }
 .memory-page .conv-row-del:focus-visible { opacity: 1; }
 .memory-page .di-panel--why { border-inline-start: 3px solid var(--record-accent); }
 @media (hover: none) {

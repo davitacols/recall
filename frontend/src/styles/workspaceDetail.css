@@ -79,8 +79,9 @@
   padding: clamp(17px, 3vw, 33px);
   border-radius: 17px;
   min-width: 0;
-  color: #f7f7ed;
-  background: linear-gradient(145deg, #244534, #18372b);
+  color: var(--sprint-feature-ink);
+  background: var(--sprint-feature);
+  border: 1px solid var(--app-border);
 }
 
 .kw-panel-kicker,
@@ -95,7 +96,7 @@
 }
 
 .kw-panel-kicker {
-  color: #d1e4b6;
+  color: var(--sprint-feature-accent);
   font-weight: 700;
   font-size: .85rem;
 }
@@ -110,14 +111,14 @@
 .kw-active-sprint > p {
   margin: 0;
   max-width: 62ch;
-  color: #e1ebda;
+  color: var(--sprint-feature-muted);
 }
 
 .kw-sprint-window { font-size: .85rem; }
 .kw-active-sprint > .atlas-btn { margin-top: 8px; }
 
 .kw-sprint-link {
-  color: #f2ffda;
+  color: var(--sprint-feature-link);
   text-decoration: none;
   font-weight: 750;
   min-height: 40px;
@@ -138,14 +139,14 @@
   width: 100%;
   height: 7px;
   border: 0;
-  accent-color: #c7df96;
+  accent-color: var(--sprint-feature-progress);
   border-radius: 999px;
   overflow: hidden;
-  background: #416151;
+  background: var(--sprint-feature-track);
 }
 
-.kw-progress progress::-webkit-progress-bar { background: #416151; }
-.kw-progress progress::-webkit-progress-value { background: #c7df96; }
+.kw-progress progress::-webkit-progress-bar { background: var(--sprint-feature-track); }
+.kw-progress progress::-webkit-progress-value { background: var(--sprint-feature-progress); }
 
 .kw-project-counts {
   display: grid;

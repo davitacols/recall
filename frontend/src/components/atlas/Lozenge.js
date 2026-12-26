@@ -23,9 +23,11 @@ export default function Lozenge({
   return (
     <span
       className={`atlas-lozenge ${className}`}
+      data-tone={lozengeVariants[key] ? key : "default"}
+      data-emphasis={bold ? "bold" : undefined}
       style={{
-        background: palette.bg,
-        color: palette.text,
+        background: `var(--lozenge-background, ${palette.bg})`,
+        color: `var(--lozenge-ink, ${palette.text})`,
         ...style,
       }}
       {...rest}

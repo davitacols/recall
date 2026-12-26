@@ -1,10 +1,9 @@
-import React, { useEffect, useMemo, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import React, { useEffect, useState } from "react";
+import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
 import {
   ArrowRightIcon,
-  CalendarIcon,
-  ChartBarIcon,
-  ChevronRightIcon,
+  CalendarDaysIcon,
+  ExclamationTriangleIcon,
   CubeIcon,
   PencilIcon,
   PlusIcon,
@@ -12,38 +11,30 @@ import {
   Squares2X2Icon,
   TrashIcon,
   UsersIcon,
-  XMarkIcon,
 } from "@heroicons/react/24/outline";
 import api from "../services/api";
+import RichText from "../components/RichText";
+import "../styles/workspaceDetail.css";
 import { useToast } from "../components/Toast";
 import {
   Avatar,
-  Breadcrumb,
   Button,
   EmptyState,
   Field,
-  IconButton,
   Lozenge,
-  PageHeader,
   SectionMessage,
   Tabs,
 } from "../components/atlas";
 import { useAgentContextHint } from "../components/AgentDock";
-import { statusToLozenge } from "../utils/designTokens";
+import {
+  matchesWorkQuery, WorkDialog, WorkHeader, WorkIssueList, WorkSearch,
+} from "../components/ProjectWorkspace";
 
 function formatDate(value) {
   if (!value) return "—";
   const d = new Date(value);
   if (isNaN(d.getTime())) return "—";
   return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-}
-
-function projectColor(slug) {
-  const palette = ["#0052CC", "#00875A", "#5243AA", "#DE350B", "#00A3BF", "#FF8B00", "#172B4D", "#6554C0"];
-  let h = 0;
-  const s = String(slug || "");
-  for (let i = 0; i < s.length; i += 1) h = (h * 31 + s.charCodeAt(i)) >>> 0;
-  return palette[h % palette.length];
 }
 
 export default function ProjectDetail() {
@@ -57,7 +48,15 @@ export default function ProjectDetail() {
   const [team, setTeam] = useState([]);
   const [members, setMembers] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState("overview");
+  const [searchParams, setSearchParams] = useSearchParams();
+  const requestedTab = searchParams.get("tab");
+  const tab = ["issues", "sprints", "boards", "team"].includes(requestedTab) ? requestedTab : "overview";
+  const setTab = (value) => {
+    const params = new URLSearchParams(searchParams);
+    if (value === "overview") params.delete("tab");
+    else params.set("tab", value);
+    setSearchParams(params, { preventScrollReset: true });
+  };
   const [showEdit, setShowEdit] = useState(false);
   const [showCreateIssue, setShowCreateIssue] = useState(false);
   const [showCreateSprint, setShowCreateSprint] = useState(false);
@@ -152,7 +151,7 @@ export default function ProjectDetail() {
       await reloadProject();
       toast.success?.("Project updated");
     } catch (err) {
-      setError(err?.response?.data?.detail || err?.message || "Could not update project");
+      setError(err?.response?.data?.error || err?.response?.data?.detail || err?.message || "Could not update project");
     } finally {
       setBusy(false);
     }
@@ -160,6 +159,7 @@ export default function ProjectDetail() {
 
   const handleCreateIssue = async (e) => {
     e.preventDefault();
+    setError("");
     setBusy(true);
     try {
       const payload = {
@@ -175,7 +175,7 @@ export default function ProjectDetail() {
       await reloadProject();
       toast.success?.("Issue created");
     } catch (err) {
-      setError(err?.response?.data?.detail || err?.message || "Could not create issue");
+      setError(err?.response?.data?.error || err?.response?.data?.detail || err?.message || "Could not create issue");
     } finally {
       setBusy(false);
     }
@@ -183,6 +183,7 @@ export default function ProjectDetail() {
 
   const handleCreateSprint = async (e) => {
     e.preventDefault();
+    setError("");
     setBusy(true);
     try {
       await api.post(`/api/agile/projects/${projectId}/sprints/`, sprintForm);
@@ -191,7 +192,7 @@ export default function ProjectDetail() {
       await reloadProject();
       toast.success?.("Sprint created");
     } catch (err) {
-      setError(err?.response?.data?.detail || err?.message || "Could not create sprint");
+      setError(err?.response?.data?.error || err?.response?.data?.detail || err?.message || "Could not create sprint");
     } finally {
       setBusy(false);
     }
@@ -203,7 +204,7 @@ export default function ProjectDetail() {
       await api.delete(`/api/agile/projects/${projectId}/delete/`);
       navigate("/projects");
     } catch (err) {
-      setError(err?.response?.data?.detail || err?.message || "Could not delete project");
+      setError(err?.response?.data?.error || err?.response?.data?.detail || err?.message || "Could not delete project");
     }
   };
 
@@ -228,45 +229,34 @@ export default function ProjectDetail() {
     );
   }
 
+  const board = boards[0];
   const initial = (project.name || project.slug || "P").trim().charAt(0).toUpperCase();
 
   return (
-    <div style={{ padding: "0 var(--page-x) 32px" }}>
-      <PageHeader
-        breadcrumb={[
-          { label: "Projects", to: "/projects" },
-          { label: project.name || project.slug || "Project" },
-        ]}
-        title={
-          <span style={{ display: "inline-flex", alignItems: "center", gap: 12 }}>
-            <span style={{ ...projectIcon, background: projectColor(project.slug || project.key) }}>{initial}</span>
-            {project.name}
-            <span style={keyChip}>{project.key || (project.slug || "").toUpperCase()}</span>
-          </span>
-        }
-        subtitle={project.description || ""}
+    <div className="pw-page kw-project">
+      <WorkHeader
+        breadcrumb={[{ label: "Projects", to: "/projects" }]}
+        title={project.name || project.slug || "Project"}
+        mark={<span aria-hidden="true" className="pw-mark">{initial}</span>}
+        meta={<span className="pw-key">{project.key || (project.slug || "").toUpperCase()}</span>}
         actions={
           <>
-            <Link className="atlas-btn atlas-btn--default" to={`/projects/${projectId}/delivery`}>
-              Delivery
-            </Link>
-            <Button appearance="subtle" iconBefore={<PencilIcon style={{ width: 14, height: 14 }} />} onClick={openEdit}>
-              Edit
-            </Button>
-            <Button
-              appearance="primary"
-              iconBefore={<PlusIcon style={{ width: 14, height: 14 }} />}
-              onClick={() => setShowCreateIssue(true)}
-            >
-              Create issue
-            </Button>
+            <Button appearance="default" iconBefore={<PencilIcon width={15} />} onClick={() => { setError(""); openEdit(); }}>Edit project</Button>
+            <Button appearance="primary" iconBefore={<PlusIcon width={16} />} onClick={() => { setError(""); setShowCreateIssue(true); }}>Create issue</Button>
           </>
         }
-        tabs={<Tabs tabs={tabs} value={tab} onChange={setTab} />}
-        style={{ padding: "24px 0 0", background: "transparent" }}
       />
+      <div className="kw-project-nav">
+        <Tabs tabs={tabs} value={tab} onChange={setTab} />
+        <nav aria-label="Project tools">
+          <Link to={`/projects/${projectId}/delivery`}>Delivery</Link>
+          <Link to={`/projects/${projectId}/backlog`}>Backlog</Link>
+          <Link to={`/projects/${projectId}/roadmap`}>Roadmap</Link>
+          <Link to={`/projects/${projectId}/releases`}>Releases</Link>
+        </nav>
+      </div>
 
-      {error ? <SectionMessage tone="error" style={{ marginTop: 16 }}>{error}</SectionMessage> : null}
+      {error && !showEdit && !showCreateIssue && !showCreateSprint && <SectionMessage tone="error">{error}</SectionMessage>}
 
       <div style={{ marginTop: 16 }}>
         {tab === "overview" ? (
@@ -274,11 +264,9 @@ export default function ProjectDetail() {
             project={project}
             issues={issues}
             sprints={sprints}
-            boards={boards}
-            team={team}
-            onCreateIssue={() => setShowCreateIssue(true)}
+            board={board}
+            onShowIssues={() => setTab("issues")}
             onCreateSprint={() => setShowCreateSprint(true)}
-            onDelete={handleDelete}
           />
         ) : null}
         {tab === "issues" ? <IssuesTab issues={issues} /> : null}
@@ -293,16 +281,17 @@ export default function ProjectDetail() {
       </div>
 
       {showEdit ? (
-        <Modal title="Edit project" onClose={() => setShowEdit(false)}>
-          <form onSubmit={handleSaveProject} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <Field label="Name" isRequired>
-              <input value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} className="atlas-input" required />
+        <WorkDialog busy={busy} title="Edit project" onClose={() => setShowEdit(false)}>
+          <form onSubmit={handleSaveProject} className="pw-form">
+            {error && <SectionMessage tone="error">{error}</SectionMessage>}
+            <Field label="Name" isRequired htmlFor="projectdetail-field-1">
+              <input id="projectdetail-field-1" value={editForm.name} onChange={(e) => setEditForm({ ...editForm, name: e.target.value })} className="atlas-input" required />
             </Field>
-            <Field label="Description">
-              <textarea value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} className="atlas-input" rows={4} />
+            <Field label="Description" htmlFor="projectdetail-field-2">
+              <textarea id="projectdetail-field-2" value={editForm.description} onChange={(e) => setEditForm({ ...editForm, description: e.target.value })} className="atlas-input" rows={4} />
             </Field>
-            <Field label="Project lead">
-              <select value={editForm.lead_id} onChange={(e) => setEditForm({ ...editForm, lead_id: e.target.value })} className="atlas-input">
+            <Field label="Project lead" htmlFor="projectdetail-field-3">
+              <select id="projectdetail-field-3" value={editForm.lead_id} onChange={(e) => setEditForm({ ...editForm, lead_id: e.target.value })} className="atlas-input">
                 <option value="">Unassigned</option>
                 {members.map((m) => (
                   <option key={m.id || m.user_id} value={m.id || m.user_id}>{m.full_name || m.email}</option>
@@ -319,52 +308,54 @@ export default function ProjectDetail() {
               </div>
             </div>
           </form>
-        </Modal>
+        </WorkDialog>
       ) : null}
 
       {showCreateIssue ? (
-        <Modal title="Create issue" onClose={() => setShowCreateIssue(false)}>
-          <form onSubmit={handleCreateIssue} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <Field label="Title" isRequired>
-              <input value={issueForm.title} onChange={(e) => setIssueForm({ ...issueForm, title: e.target.value })} className="atlas-input" required autoFocus />
+        <WorkDialog busy={busy} title="Create issue" onClose={() => setShowCreateIssue(false)}>
+          <form onSubmit={handleCreateIssue} className="pw-form">
+            {error && <SectionMessage tone="error">{error}</SectionMessage>}
+            <Field label="Title" isRequired htmlFor="projectdetail-field-4">
+              <input id="projectdetail-field-4" value={issueForm.title} onChange={(e) => setIssueForm({ ...issueForm, title: e.target.value })} className="atlas-input" required autoFocus />
             </Field>
-            <Field label="Description">
-              <textarea value={issueForm.description} onChange={(e) => setIssueForm({ ...issueForm, description: e.target.value })} className="atlas-input" rows={5} />
+            <Field label="Description" htmlFor="projectdetail-field-5">
+              <textarea id="projectdetail-field-5" value={issueForm.description} onChange={(e) => setIssueForm({ ...issueForm, description: e.target.value })} className="atlas-input" rows={5} />
             </Field>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              <Field label="Priority">
-                <select value={issueForm.priority} onChange={(e) => setIssueForm({ ...issueForm, priority: e.target.value })} className="atlas-input">
+            <div className="pw-form-grid">
+              <Field label="Priority" htmlFor="projectdetail-field-6">
+                <select id="projectdetail-field-6" value={issueForm.priority} onChange={(e) => setIssueForm({ ...issueForm, priority: e.target.value })} className="atlas-input">
                   {["lowest", "low", "medium", "high", "highest"].map((p) => <option key={p} value={p}>{p}</option>)}
                 </select>
               </Field>
-              <Field label="Sprint">
-                <select value={issueForm.sprint_id} onChange={(e) => setIssueForm({ ...issueForm, sprint_id: e.target.value })} className="atlas-input">
+              <Field label="Sprint" htmlFor="projectdetail-field-7">
+                <select id="projectdetail-field-7" value={issueForm.sprint_id} onChange={(e) => setIssueForm({ ...issueForm, sprint_id: e.target.value })} className="atlas-input">
                   <option value="">Backlog</option>
-                  {sprints.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                  {sprints.filter((s) => s.status !== "completed").map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
               </Field>
             </div>
-            <Field label="Assignee">
-              <select value={issueForm.assignee_id} onChange={(e) => setIssueForm({ ...issueForm, assignee_id: e.target.value })} className="atlas-input">
+            <Field label="Assignee" htmlFor="projectdetail-field-8">
+              <select id="projectdetail-field-8" value={issueForm.assignee_id} onChange={(e) => setIssueForm({ ...issueForm, assignee_id: e.target.value })} className="atlas-input">
                 <option value="">Unassigned</option>
                 {members.map((m) => <option key={m.id || m.user_id} value={m.id || m.user_id}>{m.full_name || m.email}</option>)}
               </select>
             </Field>
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
+            <div className="pw-form-footer">
               <Button type="button" appearance="subtle" onClick={() => setShowCreateIssue(false)}>Cancel</Button>
               <Button type="submit" appearance="primary" isDisabled={busy || !issueForm.title.trim()}>{busy ? "Creating…" : "Create"}</Button>
             </div>
           </form>
-        </Modal>
+        </WorkDialog>
       ) : null}
 
       {showCreateSprint ? (
-        <Modal title="Create sprint" onClose={() => setShowCreateSprint(false)}>
-          <form onSubmit={handleCreateSprint} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <Field label="Name" isRequired>
-              <input value={sprintForm.name} onChange={(e) => setSprintForm({ ...sprintForm, name: e.target.value })} className="atlas-input" required autoFocus />
+        <WorkDialog busy={busy} title="Create sprint" onClose={() => setShowCreateSprint(false)}>
+          <form onSubmit={handleCreateSprint} className="pw-form">
+            {error && <SectionMessage tone="error">{error}</SectionMessage>}
+            <Field label="Name" isRequired htmlFor="projectdetail-field-9">
+              <input id="projectdetail-field-9" value={sprintForm.name} onChange={(e) => setSprintForm({ ...sprintForm, name: e.target.value })} className="atlas-input" required autoFocus />
             </Field>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <div className="pw-form-grid">
               <Field label="Start date" htmlFor="projectdetail-field-10">
                 <input id="projectdetail-field-10" type="date" required value={sprintForm.start_date} onChange={(e) => setSprintForm({ ...sprintForm, start_date: e.target.value })} className="atlas-input" />
               </Field>
@@ -372,146 +363,116 @@ export default function ProjectDetail() {
                 <input id="projectdetail-field-11" type="date" required min={sprintForm.start_date || undefined} value={sprintForm.end_date} onChange={(e) => setSprintForm({ ...sprintForm, end_date: e.target.value })} className="atlas-input" />
               </Field>
             </div>
-            <Field label="Goal">
-              <textarea value={sprintForm.goal} onChange={(e) => setSprintForm({ ...sprintForm, goal: e.target.value })} className="atlas-input" rows={3} />
+            <Field label="Goal" htmlFor="projectdetail-field-12">
+              <textarea id="projectdetail-field-12" value={sprintForm.goal} onChange={(e) => setSprintForm({ ...sprintForm, goal: e.target.value })} className="atlas-input" rows={3} />
             </Field>
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
+            <div className="pw-form-footer">
               <Button type="button" appearance="subtle" onClick={() => setShowCreateSprint(false)}>Cancel</Button>
               <Button type="submit" appearance="primary" isDisabled={busy || !sprintForm.name.trim()}>{busy ? "Creating…" : "Create"}</Button>
             </div>
           </form>
-        </Modal>
+        </WorkDialog>
       ) : null}
     </div>
   );
 }
 
-function OverviewTab({ project, issues, sprints, boards, team, onCreateIssue, onCreateSprint }) {
-  const stats = useMemo(() => {
-    const open = issues.filter((i) => !["done", "closed", "resolved"].includes(String(i.status || "").toLowerCase())).length;
-    const done = issues.length - open;
-    const activeSprint = sprints.find((s) => s.is_active || s.state === "active" || s.status === "active");
-    return { open, done, total: issues.length, activeSprint };
-  }, [issues, sprints]);
+function OverviewTab({ project, issues, sprints, board, onShowIssues, onCreateSprint }) {
+  const delivery = project.command_center || {};
+  const done = delivery.completed_count ?? issues.filter((issue) => issue.status === "done").length;
+  const open = delivery.open_count ?? issues.length - done;
+  const active = sprints.find((sprint) => sprint.status === "active" || sprint.is_active);
+  const sprintIssues = active ? issues.filter((issue) => String(issue.sprint_id) === String(active.id)) : [];
+  const total = active?.issue_count ?? sprintIssues.length;
+  const completed = active?.completed_count ?? sprintIssues.filter((issue) => issue.status === "done").length;
+  const suggestions = delivery.priority_issues || [];
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) 320px", gap: 24 }}>
-      <section>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 12, marginBottom: 16 }}>
-          <StatCard label="Open issues" value={stats.open} />
-          <StatCard label="Done" value={stats.done} />
-          <StatCard label="Total" value={stats.total} />
+    <div className="kw-project-overview">
+      <div className="kw-project-summary">
+        <section className="kw-active-sprint">
+          <div className="kw-panel-kicker"><RocketLaunchIcon width={17} /> Current sprint</div>
+          <h2>{active?.name || "No active sprint"}</h2>
+          {active ? <>
+            <p className="kw-sprint-window"><CalendarDaysIcon width={16} /> {formatDate(active.start_date)} – {formatDate(active.end_date)}</p>
+            {active.goal && <p>{active.goal}</p>}
+            <div className="kw-progress">
+              <span>{completed} of {total} issues done</span>
+              <progress max={Math.max(total, 1)} value={Math.min(completed, total)} aria-label="Sprint progress" />
+            </div>
+            <Link className="kw-sprint-link" to={`/sprints/${active.id}`}>Open sprint <ArrowRightIcon width={16} /></Link>
+          </> : <button className="atlas-btn atlas-btn--default" type="button" onClick={onCreateSprint}>Plan a sprint</button>}
+        </section>
+
+        <section className="pw-panel kw-project-counts" aria-label="Project progress">
+          <h2>Project progress</h2>
+          <dl>
+            <div><dt>Open issues</dt><dd>{open}</dd></div>
+            <div><dt>Completed</dt><dd>{done}</dd></div>
+            <div><dt>Overdue</dt><dd data-attention={Boolean(delivery.overdue_count)}>{delivery.overdue_count ?? "—"}</dd></div>
+            <div><dt>Blockers</dt><dd data-attention={Boolean(delivery.blocked_count)}>{delivery.blocked_count ?? "—"}</dd></div>
+          </dl>
+          {board && <Link className="kw-row-link" to={`/boards/${board.id}`}>Open Kanban board <ArrowRightIcon width={16} /></Link>}
+        </section>
+      </div>
+
+      <div className="kw-project-columns">
+        <div className="pw-stack">
+          <section className="pw-panel kw-project-issues">
+            <div className="kw-panel-title">
+              <h2>Recent issues</h2>
+              <Button appearance="subtle" size="sm" iconAfter={<ArrowRightIcon width={14} />} onClick={onShowIssues}>View all</Button>
+            </div>
+            <WorkIssueList issues={issues.slice(0, 6)} />
+          </section>
+          {project.description && <section className="pw-panel pw-panel-pad kw-project-brief">
+            <h2>Project brief</h2>
+            <RichText record content={project.description} />
+          </section>}
         </div>
 
-        <SectionHeading title="Recent issues" action={<Button appearance="subtle" size="sm" iconAfter={<ArrowRightIcon style={{ width: 12, height: 12 }} />} onClick={onCreateIssue}>Create issue</Button>} />
-        <div style={{ background: "var(--app-surface)", border: "1px solid var(--app-border)", borderRadius: 4, overflow: "hidden" }}>
-          {issues.slice(0, 6).map((iss) => (
-            <Link key={iss.id} to={`/issues/${iss.id}`} style={rowLink}>
-              <span style={keyChip}>{iss.key || `#${iss.id}`}</span>
-              <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {iss.title || iss.summary || "Untitled"}
-              </span>
-              <Lozenge status={iss.status} />
-              <Avatar size="sm" name={iss.assignee_name || iss.assignee || "Unassigned"} />
-            </Link>
-          ))}
-          {issues.length === 0 ? <div style={{ padding: 16, color: "var(--app-muted)", fontSize: 13 }}>No issues yet.</div> : null}
-        </div>
-      </section>
-
-      <aside style={{ display: "flex", flexDirection: "column", gap: 16 }}>
-        <SidebarCard title="Active sprint">
-          {stats.activeSprint ? (
-            <>
-              <p style={{ margin: 0, fontWeight: 600 }}>{stats.activeSprint.name}</p>
-              <p style={{ margin: "2px 0 0", fontSize: 12, color: "var(--app-muted)" }}>
-                {stats.activeSprint.start_date ? `${formatDate(stats.activeSprint.start_date)} – ${formatDate(stats.activeSprint.end_date)}` : "No dates set"}
-              </p>
-            </>
-          ) : (
-            <p style={{ margin: 0, fontSize: 13, color: "var(--app-muted)" }}>
-              No active sprint. <button type="button" onClick={onCreateSprint} style={linkBtn}>Create one</button>
-            </p>
-          )}
-        </SidebarCard>
-
-        <SidebarCard title="Lead & team" icon={<UsersIcon style={{ width: 14, height: 14 }} />}>
-          <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 0" }}>
-            <Avatar size="md" name={project.lead_name || "Unassigned"} />
-            <div style={{ minWidth: 0 }}>
-              <p style={{ margin: 0, fontSize: 13, fontWeight: 600 }}>{project.lead_name || "No lead"}</p>
-              <p style={{ margin: 0, fontSize: 11, color: "var(--app-muted)" }}>Project lead</p>
-            </div>
-          </div>
-          {team.slice(0, 5).map((m) => (
-            <div key={m.id || m.user_id} style={{ display: "flex", alignItems: "center", gap: 8, padding: "4px 0" }}>
-              <Avatar size="sm" name={m.full_name || m.email || ""} />
-              <span style={{ fontSize: 13, color: "var(--app-text)" }}>{m.full_name || m.email}</span>
-            </div>
-          ))}
-        </SidebarCard>
-
-        <SidebarCard title="Boards" icon={<Squares2X2Icon style={{ width: 14, height: 14 }} />}>
-          {boards.length === 0 ? (
-            <p style={{ margin: 0, fontSize: 13, color: "var(--app-muted)" }}>No boards yet.</p>
-          ) : (
-            boards.map((b) => (
-              <Link key={b.id} to={`/boards/${b.id}`} style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "6px 0", color: "var(--app-text)", textDecoration: "none", fontSize: 13, borderBottom: "1px solid var(--app-border-subtle)" }}>
-                <span>{b.name}</span>
-                <ChevronRightIcon style={{ width: 12, height: 12, color: "var(--app-muted)" }} />
-              </Link>
-            ))
-          )}
-        </SidebarCard>
-      </aside>
+        <aside className="pw-stack" aria-label="Project priorities">
+          {suggestions.length > 0 && <section className="pw-panel kw-attention">
+            <div className="kw-panel-title"><h2><ExclamationTriangleIcon width={17} /> Priority issues</h2></div>
+            <ul>
+              {suggestions.slice(0, 4).map((issue) => (
+                <li key={issue.id}>
+                  <Link to={`/issues/${issue.id}`}>
+                    <span className="pw-key">{issue.key}</span>
+                    <strong>{issue.title}</strong>
+                    <small>{issue.assignee_name || "Unassigned"}{issue.due_date ? ` · Due ${formatDate(issue.due_date)}` : ""}</small>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>}
+          <section className="pw-panel pw-panel-pad kw-project-owner">
+            <h2>Project lead</h2>
+            <div><Avatar size="md" name={project.lead_name || "Unassigned"} /><span>{project.lead_name || "Unassigned"}</span></div>
+          </section>
+        </aside>
+      </div>
     </div>
   );
 }
 
 function IssuesTab({ issues }) {
-  if (issues.length === 0) {
-    return (
-      <EmptyState
-        icon={<CubeIcon style={{ width: "100%", height: "100%" }} />}
-        title="No issues yet"
-        description="Track work in this project by creating an issue."
-      />
-    );
-  }
+  const [query, setQuery] = useState("");
+  const [status, setStatus] = useState("");
+  const statuses = [...new Set(issues.map((issue) => issue.status).filter(Boolean))];
+  const visible = issues.filter((issue) => (!status || issue.status === status) && matchesWorkQuery(issue, query));
   return (
-    <div style={{ background: "var(--app-surface)", border: "1px solid var(--app-border)", borderRadius: 4, overflow: "hidden" }}>
-      <table style={{ width: "100%", borderCollapse: "collapse" }}>
-        <thead>
-          <tr style={{ background: "var(--app-surface-alt)" }}>
-            <th style={th}>Key</th>
-            <th style={{ ...th, width: "50%" }}>Summary</th>
-            <th style={th}>Status</th>
-            <th style={th}>Priority</th>
-            <th style={th}>Assignee</th>
-          </tr>
-        </thead>
-        <tbody>
-          {issues.map((iss) => (
-            <tr key={iss.id} style={{ borderBottom: "1px solid var(--app-border-subtle)" }}>
-              <td style={td}><span style={keyChip}>{iss.key || `#${iss.id}`}</span></td>
-              <td style={td}>
-                <Link to={`/issues/${iss.id}`} style={{ color: "var(--app-link)", textDecoration: "none", fontWeight: 500 }}>
-                  {iss.title || iss.summary || "Untitled"}
-                </Link>
-              </td>
-              <td style={td}><Lozenge status={iss.status} /></td>
-              <td style={td}>{iss.priority || "—"}</td>
-              <td style={td}>
-                <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
-                  <Avatar size="sm" name={iss.assignee_name || iss.assignee || "Unassigned"} />
-                  <span style={{ fontSize: 13 }}>{iss.assignee_name || iss.assignee || "—"}</span>
-                </span>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
+    <section aria-label="Project issues">
+      <div className="pw-toolbar">
+        <WorkSearch label="Search issues" value={query} onChange={setQuery} />
+        <select className="atlas-input" aria-label="Issue status" value={status} onChange={(event) => setStatus(event.target.value)}>
+          <option value="">All statuses</option>
+          {statuses.map((value) => <option key={value} value={value}>{value.replaceAll("_", " ")}</option>)}
+        </select>
+        <span className="pw-group-count">{visible.length} {visible.length === 1 ? "issue" : "issues"}</span>
+      </div>
+      <div className="pw-panel"><WorkIssueList issues={visible} empty={issues.length ? "No issues match these filters." : "No issues yet."} /></div>
+    </section>
   );
 }
 
@@ -527,19 +488,19 @@ function SprintsTab({ sprints, onCreate }) {
     );
   }
   return (
-    <div style={{ display: "grid", gap: 8 }}>
+    <div className="pw-stack">
       <div style={{ display: "flex", justifyContent: "flex-end" }}>
         <Button appearance="primary" size="sm" iconBefore={<PlusIcon style={{ width: 12, height: 12 }} />} onClick={onCreate}>
           Create sprint
         </Button>
       </div>
       {sprints.map((s) => (
-        <div key={s.id} style={{ background: "var(--app-surface)", border: "1px solid var(--app-border)", borderRadius: 4, padding: 16, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div key={s.id} className="pw-panel pw-panel-pad pw-section-head">
           <div style={{ minWidth: 0 }}>
-            <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <div className="pw-actions">
               <p style={{ margin: 0, fontWeight: 600 }}>{s.name}</p>
-              <Lozenge status={s.is_active ? "in_progress" : s.is_completed ? "done" : "todo"}>
-                {s.is_active ? "Active" : s.is_completed ? "Completed" : "Upcoming"}
+              <Lozenge status={s.is_active || s.status === "active" ? "in_progress" : s.is_completed || s.status === "completed" ? "done" : "todo"}>
+                {s.is_active || s.status === "active" ? "Active" : s.is_completed || s.status === "completed" ? "Completed" : "Planned"}
               </Lozenge>
             </div>
             <p style={{ margin: "4px 0 0", fontSize: 12, color: "var(--app-muted)" }}>
@@ -547,7 +508,7 @@ function SprintsTab({ sprints, onCreate }) {
             </p>
             {s.goal ? <p style={{ margin: "4px 0 0", fontSize: 13, color: "var(--app-text)" }}>{s.goal}</p> : null}
           </div>
-          <Link to={`/sprint/${s.id}`} style={{ color: "var(--app-link)", textDecoration: "none", fontSize: 13 }}>Open →</Link>
+          <Link to={`/sprints/${s.id}`} style={{ color: "var(--app-link)", textDecoration: "none", fontSize: 13 }}>Open →</Link>
         </div>
       ))}
     </div>
@@ -565,9 +526,9 @@ function BoardsTab({ boards }) {
     );
   }
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 12 }}>
+    <div className="pw-cards">
       {boards.map((b) => (
-        <Link key={b.id} to={`/boards/${b.id}`} style={{ display: "block", background: "var(--app-surface)", border: "1px solid var(--app-border)", borderRadius: 4, padding: 16, textDecoration: "none", color: "var(--app-text)" }}>
+        <Link key={b.id} to={`/boards/${b.id}`} className="pw-panel pw-panel-pad">
           <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 4 }}>
             <Squares2X2Icon style={{ width: 16, height: 16, color: "var(--b400)" }} />
             <p style={{ margin: 0, fontWeight: 600 }}>{b.name}</p>
@@ -590,9 +551,9 @@ function TeamTab({ team, lead }) {
     );
   }
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(240px, 1fr))", gap: 12 }}>
+    <div className="pw-cards">
       {team.map((m) => (
-        <div key={m.id || m.user_id} style={{ display: "flex", gap: 12, background: "var(--app-surface)", border: "1px solid var(--app-border)", borderRadius: 4, padding: 16 }}>
+        <div key={m.id || m.user_id} className="pw-panel pw-panel-pad pw-actions">
           <Avatar size="lg" name={m.full_name || m.email || ""} />
           <div>
             <p style={{ margin: 0, fontWeight: 600 }}>{m.full_name || m.email}</p>
@@ -603,63 +564,3 @@ function TeamTab({ team, lead }) {
     </div>
   );
 }
-
-function StatCard({ label, value }) {
-  return (
-    <div style={{ background: "var(--app-surface)", border: "1px solid var(--app-border)", borderRadius: 4, padding: 16 }}>
-      <p style={{ margin: 0, fontSize: 11, color: "var(--app-muted)", textTransform: "uppercase", letterSpacing: "0.04em", fontWeight: 700 }}>{label}</p>
-      <p style={{ margin: "4px 0 0", fontSize: 24, fontWeight: 500, color: "var(--app-text)" }}>{value}</p>
-    </div>
-  );
-}
-
-function SectionHeading({ title, action }) {
-  return (
-    <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", margin: "16px 0 8px" }}>
-      <h2 style={{ margin: 0, fontSize: 14, fontWeight: 600, color: "var(--app-text)" }}>{title}</h2>
-      {action}
-    </div>
-  );
-}
-
-function SidebarCard({ title, icon, children }) {
-  return (
-    <div style={{ background: "var(--app-surface)", border: "1px solid var(--app-border)", borderRadius: 4 }}>
-      <div style={{ padding: "10px 16px", borderBottom: "1px solid var(--app-border-subtle)", display: "flex", alignItems: "center", gap: 6 }}>
-        {icon ? <span style={{ color: "var(--app-muted)" }}>{icon}</span> : null}
-        <span style={{ fontSize: 11, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.04em", color: "var(--app-muted)" }}>{title}</span>
-      </div>
-      <div style={{ padding: "12px 16px" }}>{children}</div>
-    </div>
-  );
-}
-
-function Modal({ children, onClose, title, width = 560 }) {
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === "Escape") onClose?.(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return (
-    <>
-      <div onClick={onClose} style={modalBackdrop} />
-      <div role="dialog" aria-modal="true" style={{ ...modalShell, width }}>
-        <div style={modalHeader}>
-          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: "var(--app-text)" }}>{title}</h2>
-          <IconButton icon={<XMarkIcon style={{ width: 16, height: 16 }} />} label="Close" onClick={onClose} />
-        </div>
-        <div style={{ padding: 20, overflowY: "auto" }}>{children}</div>
-      </div>
-    </>
-  );
-}
-
-const projectIcon = { width: 32, height: 32, borderRadius: 4, color: "#FFFFFF", fontWeight: 700, fontSize: 14, display: "inline-grid", placeItems: "center", flexShrink: 0 };
-const keyChip = { display: "inline-flex", alignItems: "center", height: 20, padding: "0 6px", background: "var(--n20)", border: "1px solid var(--app-border-subtle)", borderRadius: 3, fontFamily: "var(--font-mono)", fontSize: 11, color: "var(--app-muted)", fontWeight: 600 };
-const linkBtn = { background: "transparent", border: "none", color: "var(--app-link)", padding: 0, cursor: "pointer", fontSize: "inherit" };
-const rowLink = { display: "flex", alignItems: "center", gap: 12, padding: "10px 16px", borderBottom: "1px solid var(--app-border-subtle)", color: "inherit", textDecoration: "none" };
-const th = { textAlign: "left", fontSize: 11, fontWeight: 700, letterSpacing: "0.04em", textTransform: "uppercase", color: "var(--app-muted)", padding: "10px 16px", borderBottom: "1px solid var(--app-border)" };
-const td = { padding: "10px 16px", fontSize: 14, color: "var(--app-text)", verticalAlign: "middle" };
-const modalBackdrop = { position: "fixed", inset: 0, background: "var(--app-overlay)", zIndex: 199 };
-const modalShell = { position: "fixed", top: "10vh", left: "50%", transform: "translateX(-50%)", maxWidth: "calc(100vw - 32px)", maxHeight: "80vh", display: "flex", flexDirection: "column", background: "var(--app-surface-overlay)", border: "1px solid var(--app-border)", borderRadius: 6, boxShadow: "var(--ui-shadow-lg)", zIndex: 200, overflow: "hidden" };
-const modalHeader = { display: "flex", alignItems: "center", justifyContent: "space-between", padding: "16px 20px", borderBottom: "1px solid var(--app-border)" };

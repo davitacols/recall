@@ -209,3 +209,21 @@ class AgileWorkflowTests(TestCase):
                                          {'resolution_notes': 'Artwork supplied'}, format='json').status_code, 200)
         self.assertEqual(self.client.get(url).data, [])
         self.assertEqual(self.client.get(url, {'status': 'resolved'}).data[0]['resolution_notes'], 'Artwork supplied')
+
+    def test_active_issue_blockers_are_visible_on_the_board(self):
+        from apps.agile.models import Blocker, Column
+
+        column = Column.objects.create(board=self.board, name='To Do', order=0)
+        issue = self.issue(1, column=column, issue_type='bug')
+        result = self.client.post(f'/api/agile/projects/{self.project.id}/delivery/', {
+            'title': 'Awaiting dimensions', 'type': 'dependency', 'issue_id': issue.id,
+        }, format='json')
+        self.assertEqual(result.status_code, 201, result.data)
+        url = f'/api/agile/boards/{self.board.id}/'
+        card = self.client.get(url).data['columns'][0]['issues'][0]
+        self.assertTrue(card['is_blocked'])
+        self.assertEqual(card['issue_type'], 'bug')
+        self.assertTrue(card['allowed_transitions'])
+        Blocker.objects.filter(pk=result.data['id']).update(status='resolved')
+        card = self.client.get(url).data['columns'][0]['issues'][0]
+        self.assertFalse(card['is_blocked'])

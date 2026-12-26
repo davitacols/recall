@@ -2,13 +2,16 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from django.utils import timezone
-from django.db.models import Count, Q
+from django.db.models import Count, Exists, OuterRef, Q
 from django.db import IntegrityError, transaction
 from datetime import timedelta
 from django.contrib.contenttypes.models import ContentType
 import re
 import logging
-from apps.agile.models import Project, Sprint, Issue, Board, Column, IssueComment, IssueLabel, Blocker, Retrospective, SprintUpdate, DecisionImpact
+from apps.agile.models import (
+    Blocker, BlockerIssueLink, Board, Column, DecisionImpact, Issue, IssueComment,
+    IssueLabel, Project, Retrospective, Sprint, SprintUpdate,
+)
 from apps.decisions.models import Decision
 from apps.organizations.models import User
 from apps.organizations.permissions import has_project_permission, Permission
@@ -1127,20 +1130,26 @@ def board_detail(request, board_id):
                                    for target, rule in status_rules(issue).items()]
             return move_rules[key]
 
+        blocked_links = BlockerIssueLink.objects.filter(
+            issue_id=OuterRef('pk'), blocker__organization=board.organization,
+        ).exclude(blocker__status='resolved')
         for col in columns:
-            issues = col.issues.select_related('assignee')
+            issues = list(col.issues.filter(organization=board.organization, board=board)
+                          .select_related('assignee').annotate(is_blocked=Exists(blocked_links)))
             columns_data.append({
                 'id': col.id,
                 'name': col.name,
                 'status': column_status(col),
                 'order': col.order,
-                'issue_count': issues.count(),
+                'issue_count': len(issues),
                 'issues': [{
                     'id': i.id,
                     'key': i.key,
                     'title': i.title,
                     'status': i.status,
                     'priority': i.priority,
+                    'issue_type': i.issue_type,
+                    'is_blocked': i.is_blocked,
                     'assignee': i.assignee.get_full_name() if i.assignee else None,
                     'story_points': i.story_points,
                     'allowed_transitions': transitions(i),
@@ -1152,6 +1161,8 @@ def board_detail(request, board_id):
             'name': board.name,
             'project_id': board.project.id,
             'project_name': board.project.name,
+            'can_create': has_project_permission(request.user, Permission.CREATE_ISSUE.value, board.project_id),
+            'can_delete': has_project_permission(request.user, Permission.DELETE_ISSUE.value, board.project_id),
             'columns': columns_data
         })
     except Board.DoesNotExist:

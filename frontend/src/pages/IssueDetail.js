@@ -20,9 +20,10 @@ import {
   Lozenge,
   SectionMessage,
 } from "../components/atlas";
-import { WorkDialog, WorkHeader } from "../components/ProjectWorkspace";
+import { WorkDialog, WorkHeader, WorkIssueList } from "../components/ProjectWorkspace";
 import RichText from "../components/RichText";
 import "../styles/recordPages.css";
+import "../styles/workspaceDetail.css";
 import { useAgentContextHint, useAgentDock } from "../components/AgentDock";
 
 const STATUS_OPTIONS = [
@@ -341,17 +342,19 @@ export default function IssueDetailPage() {
   const deliveryPath = `/projects/${issue.project_id}/delivery`;
 
   return (
-    <div className="pw-page">
+    <div className="pw-page kw-issue">
       <WorkHeader
         title={issue.title || "Untitled issue"}
         breadcrumb={[
           { label: "Projects", to: "/projects" },
           { label: issue.project_name || issue.project_slug || "Project", to: issue.project_id ? `/projects/${issue.project_id}?tab=issues` : undefined },
+          ...(issue.parent_issue ? [{ label: issue.parent_issue.key || "Parent issue", to: `/issues/${issue.parent_issue.id}` }] : []),
         ]}
         meta={<>
           <span className="pw-key">{issue.key || `#${issue.id}`}</span>
           <Lozenge status={issue.status}>{formatLabel(issue.status)}</Lozenge>
           {hasBlocker && <Lozenge variant="removed">Blocked</Lozenge>}
+          {issue.issue_type && <span>{formatLabel(issue.issue_type)}</span>}
           <span>{formatLabel(issue.priority)} priority</span>
         </>}
         actions={<>
@@ -360,7 +363,6 @@ export default function IssueDetailPage() {
           <Button appearance="default" iconBefore={<EyeIcon width={15} />} isDisabled={watching}
             aria-pressed={Boolean(issue.is_watching)} onClick={toggleWatch}>{issue.is_watching ? "Unwatch" : "Watch"}</Button>
           <Button appearance="default" iconBefore={<ShareIcon width={15} />} onClick={copyLink}>Copy link</Button>
-          <a className="atlas-btn atlas-btn--default pw-issue-details-link" href="#issue-properties">Details</a>
         </>}
       />
       {copyStatus && <p role="status" className="pw-empty">{copyStatus}</p>}
@@ -381,9 +383,16 @@ export default function IssueDetailPage() {
         </WorkDialog>
       )}
 
-      <div className="pw-split" style={{ marginTop: 14 }}>
-        <section className="pw-panel pw-panel-pad" aria-label="Issue content">
-          <div className="pw-actions">
+      <nav className="kw-issue-nav" aria-label="On this issue">
+        <a href="#issue-description">Description</a>
+        <a href="#issue-links">Related work</a>
+        <a href="#issue-activity">Activity</a>
+        <a href="#issue-properties">Properties</a>
+      </nav>
+
+      <div className="kw-issue-layout">
+        <section className="kw-issue-content" aria-label="Issue content">
+          <div className="kw-issue-actions">
             <input
               ref={fileInputRef}
               type="file"
@@ -417,7 +426,9 @@ export default function IssueDetailPage() {
             </Button>
           </div>
 
-          <FieldBlock label="Description">
+          <FieldBlock id="issue-description" label="Description" action={!editingDescription && issue.description && (
+            <Button size="sm" appearance="subtle" iconBefore={<PencilIcon width={14} />} onClick={() => setEditingDescription(true)}>Edit</Button>
+          )}>
             {editingDescription ? (
               <>
                 <textarea
@@ -433,16 +444,7 @@ export default function IssueDetailPage() {
                 </div>
               </>
             ) : issue.description ? (
-              <div
-                onClick={(event) => { if (!event.target.closest("a")) setEditingDescription(true); }}
-                role="button"
-                tabIndex={0}
-                onKeyDown={(e) => { if (e.target === e.currentTarget && ["Enter", " "].includes(e.key)) { e.preventDefault(); setEditingDescription(true); } }}
-                className="pw-issue-description"
-                style={descriptionFilledStyle}
-              >
-                <RichText record content={issue.description} />
-              </div>
+              <RichText record className="kw-issue-prose" content={issue.description} />
             ) : (
               <button
                 type="button"
@@ -455,6 +457,7 @@ export default function IssueDetailPage() {
             )}
           </FieldBlock>
 
+          <div className="kw-issue-related" id="issue-links">
           {attachments.length > 0 ? (
             <FieldBlock label={`Attachments (${attachments.length})`}>
               <ul style={attachmentsList}>
@@ -492,42 +495,34 @@ export default function IssueDetailPage() {
             </FieldBlock>
           ) : null}
 
-          {Array.isArray(issue.subtasks) && issue.subtasks.length > 0 ? (
-            <FieldBlock label={`Child issues (${issue.subtasks.length})`}>
-              <ul style={subtaskList}>
-                {issue.subtasks.map((s) => (
-                  <li key={s.id} style={subtaskRow}>
-                    <Link to={`/issues/${s.id}`} style={subtaskLink}>
-                      <span style={issueKeyChip}>{s.key || `#${s.id}`}</span>
-                      <span style={subtaskTitle}>{s.title || s.summary || "Untitled"}</span>
-                    </Link>
-                    {s.status ? <Lozenge status={s.status} /> : null}
-                    {s.assignee_name ? (
-                      <Avatar size="sm" name={s.assignee_name} />
-                    ) : null}
-                  </li>
-                ))}
-              </ul>
-            </FieldBlock>
-          ) : null}
+          <FieldBlock label={`Child issues${issue.subtasks?.length ? ` (${issue.subtasks.length})` : ""}`}>
+            <div className="kw-child-issues">
+              <WorkIssueList issues={issue.subtasks || []} empty="No child issues yet." />
+            </div>
+          </FieldBlock>
 
           {issue.project_id && (
             <FieldBlock label="Blockers">
               {blockers.length > 0 && <ul style={subtaskList}>
                 {blockers.map((blocker) => (
-                  <li key={blocker.id} style={subtaskRow}>
-                    <span>{blocker.title}{blocker.resolution_notes ? ` · ${blocker.resolution_notes}` : ""}</span>
+                  <li key={blocker.id} className="kw-issue-blocker">
+                    <div>
+                      <strong>{blocker.title}</strong>
+                      {blocker.resolution_notes && <p>{blocker.resolution_notes}</p>}
+                    </div>
                     <Lozenge variant={blocker.status === "resolved" ? "success" : "removed"}>{formatLabel(blocker.status)}</Lozenge>
                   </li>
                 ))}
               </ul>}
-              <Link to={deliveryPath} state={{ blockedIssue: { id: issue.id, title: `${issue.key} · ${issue.title}` } }}>Report blocker</Link>
-              {blockers.length > 0 && <> · <Link to={deliveryPath}>Manage blockers</Link></>}
+              <div className="kw-related-links"><Link to={deliveryPath} state={{ blockedIssue: { id: issue.id, title: `${issue.key} · ${issue.title}` } }}>Report blocker</Link>
+              {blockers.length > 0 && <Link to={deliveryPath}>Manage blockers</Link>}</div>
             </FieldBlock>
           )}
 
-          <FieldBlock label={`Comments (${(issue.comments || []).length})`}>
-            <form onSubmit={submitComment} style={{ marginBottom: 16 }}>
+          </div>
+
+          <FieldBlock id="issue-activity" label={`Activity (${(issue.comments || []).length})`}>
+            <form className="kw-comment-form" onSubmit={submitComment}>
               <textarea
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
@@ -537,15 +532,15 @@ export default function IssueDetailPage() {
                 rows={3}
               />
               <div className="pw-form-footer">
-                <Button type="button" appearance="subtle" onClick={() => setComment("")}>Cancel</Button>
+                {comment && <Button type="button" appearance="subtle" onClick={() => setComment("")}>Clear</Button>}
                 <Button appearance="primary" type="submit" isDisabled={submitting || !comment.trim()}>
                   {submitting ? "Posting…" : "Post comment"}
                 </Button>
               </div>
             </form>
-            <div>
+            <div className="kw-issue-thread">
               {(issue.comments || []).map((c) => (
-                <div key={c.id} style={commentItemStyle}>
+                <div key={c.id} className="kw-issue-comment">
                   <Avatar name={c.author_name || c.author || "User"} size="sm" />
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 13 }}>
@@ -565,8 +560,8 @@ export default function IssueDetailPage() {
           </FieldBlock>
         </section>
 
-        <aside className="pw-panel pw-panel-pad pw-issue-settings" id="issue-properties" aria-label="Issue details">
-          <div className="pw-section-head"><h2>Details</h2></div>
+        <aside className="pw-panel pw-panel-pad pw-issue-settings" id="issue-properties" aria-label="Issue properties">
+          <div className="kw-panel-title"><h2>Properties</h2></div>
 
           <DetailRow label="Status">
             <SelectButton
@@ -797,12 +792,12 @@ function formatBytes(bytes) {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function FieldBlock({ label, children }) {
+function FieldBlock({ id, label, action, children }) {
   return (
-    <div style={{ marginTop: 24 }}>
-      <h2 style={fieldLabelStyle}>{label}</h2>
-      <div>{children}</div>
-    </div>
+    <section id={id} className="kw-issue-section">
+      <div className="kw-panel-title"><h2>{label}</h2>{action}</div>
+      <div className="kw-issue-section-body">{children}</div>
+    </section>
   );
 }
 
@@ -836,27 +831,6 @@ function SelectOption({ children, onSelect }) {
     </button>
   );
 }
-
-const issueKeyChip = {
-  display: "inline-flex",
-  alignItems: "center",
-  height: 20,
-  padding: "0 8px",
-  borderRadius: 6,
-  background: "var(--app-surface-alt)",
-  border: "1px solid var(--app-border-subtle)",
-  fontFamily: "var(--font-mono)",
-  fontSize: 12,
-  fontWeight: 600,
-  color: "var(--app-text-subtle)",
-};
-
-const fieldLabelStyle = {
-  margin: "0 0 4px",
-  fontSize: 16,
-  fontWeight: 700,
-  color: "var(--app-text)",
-};
 
 const selectButtonStyle = {
   display: "inline-flex",
@@ -905,32 +879,12 @@ const selectOptionStyle = {
   fontFamily: "inherit",
 };
 
-const commentItemStyle = {
-  display: "flex",
-  gap: 8,
-  padding: "8px 0",
-  borderBottom: "1px solid var(--app-border-subtle)",
-};
-
 const createdMeta = {
   marginTop: 16,
   paddingTop: 12,
   borderTop: "1px solid var(--app-border-subtle)",
   fontSize: 12,
   color: "var(--app-muted)",
-};
-
-const descriptionFilledStyle = {
-  padding: "10px 12px",
-  fontSize: 14,
-  lineHeight: 1.55,
-  color: "var(--app-text)",
-  whiteSpace: "pre-wrap",
-  cursor: "text",
-  minHeight: 40,
-  borderRadius: 8,
-  border: "1px solid transparent",
-  transition: "background 120ms ease, border-color 120ms ease",
 };
 
 const descriptionEmptyStyle = {
@@ -994,33 +948,4 @@ const subtaskList = {
   display: "flex",
   flexDirection: "column",
   gap: 4,
-};
-
-const subtaskRow = {
-  display: "flex",
-  alignItems: "center",
-  gap: 8,
-  padding: "8px 10px",
-  borderRadius: 8,
-  background: "var(--app-surface-alt)",
-  border: "1px solid var(--app-border-subtle)",
-};
-
-const subtaskLink = {
-  display: "flex",
-  alignItems: "center",
-  gap: 8,
-  flex: 1,
-  minWidth: 0,
-  color: "inherit",
-  textDecoration: "none",
-};
-
-const subtaskTitle = {
-  fontSize: 13,
-  color: "var(--app-text)",
-  whiteSpace: "nowrap",
-  overflow: "hidden",
-  textOverflow: "ellipsis",
-  flex: 1,
 };

@@ -2,6 +2,7 @@ import React from "react";
 import Wordmark from "./Wordmark";
 
 const tones = {
+  neutral: "var(--public-ink, #171717)",
   warm: "#1a281f",
   blue: "#1a281f",
   blueLight: "#f8fafc",

@@ -142,7 +142,7 @@ export default function Login() {
       <header className="lg-top">
         <div className="lg-top-identity">
           <Link to="/" className="lg-brand" aria-label="Knoledgr home">
-            <BrandLogo tone="warm" size="md" />
+            <BrandLogo tone="neutral" size="md" />
           </Link>
           <span className="lg-top-label"><i aria-hidden="true" /> Secure access</span>
         </div>

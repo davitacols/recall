@@ -686,7 +686,7 @@
   padding: 2px 8px;
   border-radius: 999px;
 }
-.mk-lozenge-green { background: rgba(16, 185, 129, 0.14); color: #047857; }
+.mk-lozenge-green { background: rgba(16, 185, 129, 0.14); color: var(--public-muted); }
 .mk-decision-loop { gap: 14px; }
 .mk-loop-list {
   display: grid;
@@ -980,15 +980,15 @@
 }
 .hp-review-repo { overflow: hidden; color: #242830; font-weight: 600; text-overflow: ellipsis; white-space: nowrap; }
 .hp-review-number { color: #6a7280; }
-.hp-review-state { display: inline-flex; align-items: center; gap: 5px; color: #186b43; font-weight: 600; }
-.hp-review-state i { width: 7px; height: 7px; border-radius: 50%; background: #2da768; }
+.hp-review-state { display: inline-flex; align-items: center; gap: 5px; color: var(--public-muted); font-weight: 600; }
+.hp-review-state i { width: 7px; height: 7px; border-radius: 50%; background: var(--public-muted); }
 .hp-review-main { padding: 18px; }
 .hp-review-title-row { display: flex; justify-content: space-between; align-items: center; gap: 14px; }
 .hp-review-type { color: #777f8a; font: 10px var(--font-mono, ui-monospace, monospace); letter-spacing: 0.08em; text-transform: uppercase; }
 .hp-review-branch { padding: 3px 6px; background: #edf1ff; color: #2543bb; font: 10px var(--font-mono, ui-monospace, monospace); }
 .hp-review-main > h3 { margin: 9px 0 4px; color: #181a1f; font-size: 20px; line-height: 1.3; letter-spacing: -0.015em; }
 .hp-review-summary { margin: 0; color: #7b838e; font: 11px var(--font-mono, ui-monospace, monospace); }
-.hp-review-summary span { color: #18794e; }
+.hp-review-summary span { color: var(--public-muted); }
 .hp-review-summary em { color: #b42318; font-style: normal; }
 .hp-review-thread {
   position: relative;
@@ -1203,7 +1203,7 @@
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #1b8a55;
+  background: var(--public-muted);
 }
 .hp-footer-status p {
   margin: 10px 0 18px;

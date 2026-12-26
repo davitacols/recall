@@ -12,7 +12,7 @@
   --lg-text-subtle: #3a3530;
   --lg-muted: #6b6259;
   --lg-danger: #b42318;
-  --lg-success: #047857;
+  --lg-success: var(--lg-blue);
 
   min-height: 100vh;
   background: var(--lg-bg);
@@ -471,7 +471,7 @@
   text-transform: uppercase;
   letter-spacing: 0.05em;
 }
-.lg-context-foot i { width: 7px; height: 7px; border-radius: 50%; background: #1b8a55; }
+.lg-context-foot i { width: 7px; height: 7px; border-radius: 50%; background: var(--lg-blue); }
 
 .lg-auth-shell { width: 100%; padding-top: 12px; }
 .lg-card.lg-auth-card {

@@ -718,29 +718,23 @@ def move_issue(request, issue_id):
     if not org:
         return Response({'error': 'User does not have an organization'}, status=400)
     
+    from .agile_fresh import update_issue
+    from .issue_workflow import column_status
+
     try:
         issue = Issue.objects.get(id=issue_id, organization=org)
-        column = Column.objects.get(id=request.data['column_id'], board__organization=org)
-        if issue.board_id != column.board_id:
-            return Response({'error': 'Column must belong to the issue board'}, status=400)
-        
-        issue.column = column
-        issue.status = request.data.get('status', issue.status)
-        
-        if not issue.sprint:
-            today = timezone.now().date()
-            active_sprint = Sprint.objects.filter(
-                project=issue.project,
-                start_date__lte=today,
-                end_date__gte=today
-            ).first()
-            if active_sprint:
-                issue.sprint = active_sprint
-        
-        issue.save()
-        return Response({'message': 'Issue moved'})
+        column = Column.objects.get(id=request.data.get('column_id'), board__organization=org)
     except (Issue.DoesNotExist, Column.DoesNotExist):
         return Response({'error': 'Issue or column not found'}, status=404)
+    except (TypeError, ValueError):
+        return Response({'error': 'Choose a valid column.'}, status=400)
+    if issue.board_id != column.board_id or not column_status(column):
+        return Response({'error': 'Choose a workflow column from the issue board.'}, status=400)
+    target = request.data.get('status', column_status(column))
+    return update_issue(request, issue, {
+        'status': target, 'transition_comment': request.data.get('transition_comment', ''),
+    }, column=column)
+
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated, IsOrgMember])

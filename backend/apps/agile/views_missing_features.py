@@ -6,6 +6,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
 from django.shortcuts import get_object_or_404
+from django.db import transaction
 from django.db.models import Q
 from .models import (
     Issue, IssueAttachment, SavedFilter, IssueTemplate,
@@ -265,24 +266,34 @@ def unwatch_issue(request, issue_id):
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
 def bulk_update_issues(request):
+    from .agile_fresh import update_issue
+
     issue_ids = request.data.get('issue_ids', [])
     updates = request.data.get('updates', {})
-    
-    allowed_fields = ['status', 'assignee_id', 'priority', 'sprint_id']
-    updates = {k: v for k, v in updates.items() if k in allowed_fields}
-    
-    issues = Issue.objects.filter(id__in=issue_ids, organization=request.user.organization)
-    allowed_issue_ids = [
-        issue.id for issue in issues
-        if has_project_permission(request.user, Permission.EDIT_ISSUE.value, issue.project_id)
-    ]
-    issues = issues.filter(id__in=allowed_issue_ids)
-    cleaned_updates, error_response = _validate_bulk_issue_updates(request.user, issues, updates)
-    if error_response:
-        return error_response
-    count = issues.update(**cleaned_updates)
-    
-    return Response({'updated': count, 'issues': allowed_issue_ids})
+    if not isinstance(issue_ids, list) or not issue_ids or not isinstance(updates, dict):
+        return Response({'error': 'Select issues and specify updates.'}, status=400)
+    if not all(type(item) is int and 0 < item < 2**63 for item in issue_ids):
+        return Response({'error': 'Select valid issue IDs.'}, status=400)
+    allowed_fields = {'status', 'assignee_id', 'priority', 'sprint_id'}
+    updates = {key: value for key, value in updates.items() if key in allowed_fields}
+    if not updates:
+        return Response({'error': 'Specify at least one supported update.'}, status=400)
+
+    issues = Issue.objects.filter(id__in=issue_ids, organization=request.user.organization).order_by('project_id', 'pk')
+    selected = list(issues)
+    if len(selected) != len(set(issue_ids)):
+        return Response({'error': 'One or more issues were not found.'}, status=404)
+    cleaned, error = _validate_bulk_issue_updates(request.user, issues, updates)
+    if error:
+        return error
+    cleaned['transition_comment'] = request.data.get('transition_comment', '')
+    with transaction.atomic():
+        for issue in selected:
+            result = update_issue(request, issue, cleaned)
+            if result.status_code >= 400:
+                transaction.set_rollback(True)
+                return result
+    return Response({'updated': len(selected), 'issues': [issue.id for issue in selected]})
 
 
 # Saved Filters

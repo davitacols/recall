@@ -1,3 +1,5 @@
+from django.db import transaction
+from rest_framework import serializers
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -27,17 +29,36 @@ def retrospectives_list(request):
         if not sprint_id:
             return Response({'error': 'sprint_id is required'}, status=status.HTTP_400_BAD_REQUEST)
         sprint = get_object_or_404(Sprint, id=sprint_id, organization=request.user.organization)
-        retro = Retrospective.objects.create(
-            organization=request.user.organization,
-            sprint=sprint,
-            what_went_well=request.data.get('what_went_well', []),
-            what_needs_improvement=request.data.get('what_needs_improvement', []),
-            action_items=request.data.get('action_items', []),
-            recurring_issues=request.data.get('recurring_issues', []),
-            positive_trends=request.data.get('positive_trends', []),
-            created_by=request.user
-        )
-        return Response({'id': retro.id}, status=status.HTTP_201_CREATED)
+        return save_retrospective(request, sprint)
+
+
+class RetrospectiveFields(serializers.Serializer):
+    what_went_well = serializers.ListField(required=False)
+    what_needs_improvement = serializers.ListField(required=False)
+    action_items = serializers.ListField(required=False)
+    recurring_issues = serializers.ListField(required=False)
+    positive_trends = serializers.ListField(required=False)
+
+
+@transaction.atomic
+def save_retrospective(request, sprint):
+    from apps.organizations.permissions import Permission, has_project_permission
+
+    if not has_project_permission(request.user, Permission.EDIT_ISSUE.value, sprint.project_id):
+        return Response({'error': 'You cannot edit the retrospective for this project.'}, status=403)
+    fields = RetrospectiveFields(data=request.data)
+    fields.is_valid(raise_exception=True)
+    Sprint.objects.select_for_update().only('pk').get(pk=sprint.pk)
+    retro, created = Retrospective.objects.get_or_create(sprint=sprint, defaults={
+        'organization_id': sprint.organization_id, 'created_by': request.user, **fields.validated_data,
+    })
+    if not created and fields.validated_data:
+        for field, value in fields.validated_data.items():
+            setattr(retro, field, value)
+        retro.save(update_fields=list(fields.validated_data))
+    return Response({'id': retro.id, 'sprint_id': sprint.id,
+                     'message': 'Retrospective saved'}, status=201 if created else 200)
+
 
 @api_view(['GET', 'PUT', 'DELETE'])
 @permission_classes([IsAuthenticated])
@@ -57,27 +78,25 @@ def retrospective_detail(request, pk):
         })
     
     elif request.method == 'PUT':
-        if 'what_went_well' in request.data:
-            retro.what_went_well = request.data.get('what_went_well') or []
-        if 'what_needs_improvement' in request.data:
-            retro.what_needs_improvement = request.data.get('what_needs_improvement') or []
-        if 'action_items' in request.data:
-            retro.action_items = request.data.get('action_items') or []
-        if 'recurring_issues' in request.data:
-            retro.recurring_issues = request.data.get('recurring_issues') or []
-        if 'positive_trends' in request.data:
-            retro.positive_trends = request.data.get('positive_trends') or []
-        retro.save()
-        return Response({'message': 'Retrospective updated'})
-    
+        return save_retrospective(request, retro.sprint)
+
     elif request.method == 'DELETE':
+        from apps.organizations.permissions import Permission, has_project_permission
+        if not has_project_permission(request.user, Permission.EDIT_SPRINT.value, retro.sprint.project_id):
+            return Response({'error': 'You cannot delete this retrospective.'}, status=403)
         retro.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def retrospective_add_item(request, pk):
     retro = get_object_or_404(Retrospective, pk=pk, organization=request.user.organization)
+    from apps.organizations.permissions import Permission, has_project_permission
+    if not has_project_permission(request.user, Permission.EDIT_ISSUE.value, retro.sprint.project_id):
+        return Response({'error': 'You cannot edit this retrospective.'}, status=403)
+    Sprint.objects.select_for_update().only('pk').get(pk=retro.sprint_id)
+    retro.refresh_from_db()
     category = request.data.get('category')
     content = (request.data.get('content') or '').strip()
     if category not in {'went_well', 'needs_improvement', 'action_item'}:

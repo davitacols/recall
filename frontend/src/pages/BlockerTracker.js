@@ -11,6 +11,7 @@ import {
   ArrowPathIcon,
 } from "@heroicons/react/24/outline";
 import { Link, useLocation } from "react-router-dom";
+import { WorkDialog } from "../components/ProjectWorkspace";
 import api from "../services/api";
 import { WorkspaceHero, WorkspaceToolbar } from "../components/WorkspaceChrome";
 import { useTheme } from "../utils/ThemeAndAccessibility";
@@ -27,6 +28,9 @@ function Blockers() {
 
   const [blockers, setBlockers] = useState([]);
   const [sprints, setSprints] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const [showResolved, setShowResolved] = useState(false);
+  const [resolution, setResolution] = useState(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState("");
 
@@ -42,11 +46,14 @@ function Blockers() {
     description: "",
     type: "technical",
     sprint_id: "",
+    project_id: "",
   });
 
   useEffect(() => {
-    fetchData();
-  }, []);
+    let current = true;
+    fetchData(showResolved, () => current);
+    return () => { current = false; };
+  }, [showResolved]);
 
   useEffect(() => {
     const onResize = () => setIsNarrow(window.innerWidth < 1024);
@@ -54,30 +61,33 @@ function Blockers() {
     return () => window.removeEventListener("resize", onResize);
   }, []);
 
-  const fetchData = async () => {
+  const fetchData = async (resolved = showResolved, isCurrent = () => true) => {
     setLoading(true);
     setErrorMsg("");
     try {
-      const [blockersRes, sprintsRes] = await Promise.all([
-        api.get("/api/agile/blockers/"),
+      const [blockersRes, sprintsRes, projectsRes] = await Promise.all([
+        api.get("/api/agile/blockers/", { params: resolved ? { status: "resolved" } : {} }),
         api.get("/api/agile/sprints/"),
+        api.get("/api/agile/projects/"),
       ]);
+      if (!isCurrent()) return;
+      setProjects(Array.isArray(projectsRes.data) ? projectsRes.data : projectsRes.data?.results || []);
       setBlockers(Array.isArray(blockersRes.data) ? blockersRes.data : []);
       setSprints(Array.isArray(sprintsRes.data) ? sprintsRes.data : []);
     } catch (error) {
-      console.error("Failed to fetch data:", error);
+      if (!isCurrent()) return;
       setErrorMsg(error?.response?.data?.error || "Failed to load blockers.");
       setBlockers([]);
       setSprints([]);
     } finally {
-      setLoading(false);
+      if (isCurrent()) setLoading(false);
     }
   };
 
   const handleCreateBlocker = async (event) => {
     event.preventDefault();
-    if (!formData.sprint_id) {
-      setErrorMsg("Please select a sprint before reporting a blocker.");
+    if (!formData.project_id) {
+      setErrorMsg("Select a project before reporting a blocker.");
       return;
     }
 
@@ -86,10 +96,11 @@ function Blockers() {
     try {
       await api.post("/api/agile/blockers/", {
         ...formData,
-        sprint_id: Number(formData.sprint_id),
+        sprint_id: formData.sprint_id ? Number(formData.sprint_id) : null,
+        project_id: Number(formData.project_id),
       });
       setShowCreateModal(false);
-      setFormData({ title: "", description: "", type: "technical", sprint_id: "" });
+      setFormData({ title: "", description: "", type: "technical", sprint_id: "", project_id: "" });
       await fetchData();
     } catch (error) {
       console.error("Failed to create blocker:", error);
@@ -99,11 +110,14 @@ function Blockers() {
     }
   };
 
-  const handleResolveBlocker = async (blockerId) => {
+  const handleResolveBlocker = async (event) => {
+    event.preventDefault();
+    const { id: blockerId, notes } = resolution;
     setResolvingId(blockerId);
     setErrorMsg("");
     try {
-      await api.post(`/api/agile/blockers/${blockerId}/resolve/`);
+      await api.post(`/api/agile/blockers/${blockerId}/resolve/`, { resolution_notes: notes.trim() });
+      setResolution(null);
       await fetchData();
     } catch (error) {
       console.error("Failed to resolve blocker:", error);
@@ -181,13 +195,13 @@ function Blockers() {
           eyebrow="Risk Board"
           title="Blocker Tracker"
           description="Track active delivery risks, keep blocker accountability visible, and clear issues before they stall the sprint."
-          stats={[
+          stats={showResolved ? [] : [
             { label: "Active blockers", value: stats.total, helper: "Open blockers currently tracked." },
             { label: "Open 7+ days", value: stats.critical, helper: "Long-running blockers that may need escalation." },
             { label: "Technical", value: stats.technical, helper: "Technical blockers inside the current risk mix." },
             { label: "Avg days open", value: stats.avgDays, helper: "Average blocker age across the tracker." },
           ]}
-          aside={
+          aside={showResolved ? null : (
             <div
               style={{
                 ...spotlightCard,
@@ -203,7 +217,7 @@ function Blockers() {
               </h3>
               <p style={{ margin: 0, fontSize: 13, lineHeight: 1.6, color: palette.muted }}>{blockerPulse}</p>
             </div>
-          }
+          )}
           actions={
             <button onClick={() => setShowCreateModal(true)} className="ui-btn-polish ui-focus-ring" style={ui.primaryButton}>
               <PlusIcon style={{ width: 15, height: 15 }} />
@@ -234,6 +248,11 @@ function Blockers() {
             </div>
           </div>
         </WorkspaceToolbar>
+
+        <label style={{ display: "inline-flex", gap: 8, margin: "12px 0" }}>
+          <input type="checkbox" checked={showResolved} onChange={(event) => setShowResolved(event.target.checked)} />
+          Show resolved blockers
+        </label>
 
         {errorMsg && (
           <div style={{ marginBottom: 10, borderRadius: 10, border: `1px solid ${palette.danger}`, background: palette.accentSoft, color: palette.danger, padding: "8px 10px", fontSize: 12 }}>
@@ -327,7 +346,7 @@ function Blockers() {
               </div>
 
               <select value={selectedSprint} onChange={(e) => setSelectedSprint(e.target.value)} style={ui.input}>
-                <option value="">All Sprints</option>
+                <option value="">All sprints and project blockers</option>
                 {sprints.map((sprint) => (
                   <option key={sprint.id} value={sprint.id}>
                     {(sprint.name || sprint.sprint_name || `Sprint ${sprint.id}`) + (sprint.project_name ? ` (${sprint.project_name})` : "")}
@@ -388,14 +407,15 @@ function Blockers() {
                             {createPlainTextPreview(blocker.description || "", "No description provided.", 180)}
                           </p>
                           <div style={{ marginTop: 8, display: "flex", gap: 10, flexWrap: "wrap", fontSize: 11, color: palette.muted }}>
-                            <span>Sprint: <strong style={{ color: palette.text }}>{blocker.sprint_name || "Unassigned"}</strong></span>
+                            <span>{blocker.project_name || "Workspace"}{blocker.sprint_name ? ` · ${blocker.sprint_name}` : ""}</span>
                             <span>Reported by: <strong style={{ color: palette.text }}>{blocker.blocked_by || "Unknown"}</strong></span>
                             {blocker.assigned_to && <span>Assigned to: <strong style={{ color: palette.text }}>{blocker.assigned_to}</strong></span>}
                           </div>
+                          {blocker.resolution_notes && <p>Resolution: {blocker.resolution_notes}</p>}
                         </div>
 
-                        <button
-                          onClick={() => handleResolveBlocker(blocker.id)}
+                        {blocker.status !== "resolved" && blocker.can_resolve && <button
+                          onClick={() => setResolution({ id: blocker.id, notes: "" })}
                           className="ui-btn-polish"
                           style={{
                             ...ui.secondaryButton,
@@ -408,7 +428,7 @@ function Blockers() {
                         >
                           <CheckCircleIcon style={{ width: 14, height: 14 }} />
                           {resolvingId === blocker.id ? "Resolving..." : "Resolve"}
-                        </button>
+                        </button>}
                       </div>
                     </article>
                   );
@@ -418,6 +438,20 @@ function Blockers() {
           </main>
         </section>
 
+        {resolution && (
+          <WorkDialog title="Resolve blocker" busy={Boolean(resolvingId)} onClose={() => setResolution(null)}>
+            <form onSubmit={handleResolveBlocker} className="pw-form">
+              <label>Resolution note
+                <textarea className="atlas-input" value={resolution.notes} maxLength={4000}
+                  onChange={(event) => setResolution({ ...resolution, notes: event.target.value })} required />
+              </label>
+              {errorMsg && <p role="alert">{errorMsg}</p>}
+              <button className="atlas-btn atlas-btn--primary" type="submit"
+                disabled={Boolean(resolvingId) || !resolution.notes.trim()}>Resolve blocker</button>
+            </form>
+          </WorkDialog>
+        )}
+
         {showCreateModal && (
           <div style={{ position: "fixed", inset: 0, zIndex: 150, background: darkMode ? "rgba(5,12,20,0.62)" : "rgba(15,32,45,0.36)", display: "grid", placeItems: "center", padding: 14 }} onClick={() => !submitting && setShowCreateModal(false)}>
             <div style={{ width: "min(620px,100%)", borderRadius: 14, border: `1px solid ${palette.border}`, background: palette.card, padding: 14 }} onClick={(e) => e.stopPropagation()}>
@@ -425,18 +459,21 @@ function Blockers() {
               <p style={{ margin: "5px 0 0", fontSize: 12, color: palette.muted }}>Capture what is blocked and where escalation is needed.</p>
 
               <form onSubmit={handleCreateBlocker} style={{ marginTop: 12, display: "grid", gap: 8 }}>
+                {errorMsg && <p role="alert">{errorMsg}</p>}
+                <select aria-label="Project" value={formData.project_id} style={ui.input} required
+                  onChange={(e) => setFormData({ ...formData, project_id: e.target.value, sprint_id: "" })}>
+                  <option value="">Choose project</option>
+                  {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+                </select>
                 <select
                   value={formData.sprint_id}
                   onChange={(e) => setFormData({ ...formData, sprint_id: e.target.value })}
                   style={ui.input}
-                  required
+                  aria-label="Sprint"
                 >
-                  <option value="">Select Sprint</option>
-                  {sprints.map((sprint) => (
-                    <option key={sprint.id} value={sprint.id}>
-                      {(sprint.name || sprint.sprint_name || `Sprint ${sprint.id}`) + (sprint.project_name ? ` (${sprint.project_name})` : "")}
-                    </option>
-                  ))}
+                  <option value="">No sprint</option>
+                  {sprints.filter((sprint) => String(sprint.project_id) === formData.project_id && sprint.status !== "completed")
+                    .map((sprint) => <option key={sprint.id} value={sprint.id}>{sprint.name}</option>)}
                 </select>
 
                 <input

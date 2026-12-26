@@ -4,9 +4,9 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from django.utils import timezone
 from datetime import datetime, timedelta
-from django.db.models import Sum, Q
+from django.db.models import F, Sum, Q
 from .time_tracking_models import WorkLog, TimeEstimate
-from .models import Issue, Sprint, BurndownData
+from .models import Issue, Project, Sprint
 from apps.organizations.permissions import has_project_permission, Permission
 from apps.notifications.models import Notification
 
@@ -141,58 +141,77 @@ def get_burndown_chart(request, sprint_id):
     except Sprint.DoesNotExist:
         return Response({'error': 'Sprint not found'}, status=status.HTTP_404_NOT_FOUND)
     
-    # Get or create burndown data
-    start_date = sprint.start_date
-    end_date = sprint.end_date
-    current_date = timezone.now().date()
-    
-    # Calculate total points
-    total_points = sprint.issues.aggregate(total=Sum('story_points'))['total'] or 0
-    
-    # Generate ideal burndown line
-    days = (end_date - start_date).days + 1
-    ideal_line = []
-    for i in range(days):
-        date = start_date + timedelta(days=i)
-        remaining = total_points - (total_points * i / (days - 1)) if days > 1 else 0
-        ideal_line.append({'date': date.isoformat(), 'remaining': round(remaining, 1)})
-    
-    # Get actual burndown data
-    actual_line = []
-    for i in range(days):
-        date = start_date + timedelta(days=i)
-        if date > current_date:
-            break
-        
-        # Calculate remaining points at end of this day
-        completed = sprint.issues.filter(
-            status='done',
-            status_changed_at__date__lte=date
-        ).aggregate(total=Sum('story_points'))['total'] or 0
-        
-        remaining = total_points - completed
-        
-        # Store in database
-        BurndownData.objects.update_or_create(
-            organization=request.user.organization,
-            sprint=sprint,
-            date=date,
-            defaults={
-                'remaining_points': remaining,
-                'completed_points': completed
-            }
-        )
-        
-        actual_line.append({'date': date.isoformat(), 'remaining': remaining})
-    
+    from .sprint_workflow import issue_rows, story_points
+
+    rows = issue_rows(sprint)
+    total, completed = story_points(rows)
+    committed = sprint.committed_points if sprint.committed_points is not None else total
+    start = sprint.start_date
+    end = sprint.end_date
+    if sprint.started_at:
+        start = min(start, timezone.localtime(sprint.started_at).date())
+    if sprint.completed_at:
+        end = max(end, timezone.localtime(sprint.completed_at).date())
+    elif sprint.status == 'active':
+        end = max(end, timezone.localdate())
+    cutoff = (timezone.localtime(sprint.completed_at).date() if sprint.completed_at else
+              sprint.end_date if sprint.status == 'completed' else timezone.localdate())
+    snapshots = {row.date: row.remaining_points for row in sprint.burndown_data.all()}
+    first = min(snapshots, default=None)
+    span = max(1, (end - start).days)
+    # Keep long older sprints readable without issuing queries for each day.
+    step = max(1, (span + 179) // 180)
+    dates = ({start + timedelta(days=offset) for offset in range(0, span + 1, step)}
+             | {start, end} | ({cutoff} if start <= cutoff <= end else set()))
+    samples = iter(sorted(snapshots.items()))
+    pending = next(samples, None)
+    latest = None
+    data = []
+    for day in sorted(dates):
+        while pending and pending[0] <= day:
+            latest = pending[1]
+            pending = next(samples, None)
+        expected = round(committed * max(0, (sprint.end_date - day).days) /
+                         max(1, (sprint.end_date - sprint.start_date).days), 1)
+        actual = None
+        if day <= cutoff and sprint.status == 'completed' and day == cutoff:
+            actual = total - completed
+        elif day <= cutoff and sprint.status == 'active' and day == cutoff:
+            actual = total - completed
+        elif day <= cutoff and first is not None and day >= first:
+            actual = latest
+        data.append({'date': day.isoformat(), 'ideal': min(committed, expected), 'actual': actual})
     return Response({
-        'sprint_name': sprint.name,
-        'start_date': sprint.start_date,
-        'end_date': sprint.end_date,
-        'total_points': total_points,
-        'ideal_line': ideal_line,
-        'actual_line': actual_line
+        'sprint_name': sprint.name, 'start_date': sprint.start_date, 'end_date': sprint.end_date,
+        'total_points': total, 'data': data,
+        'ideal_line': [{'date': point['date'], 'remaining': point['ideal']} for point in data],
+        'actual_line': [{'date': point['date'], 'remaining': point['actual']}
+                        for point in data if point['actual'] is not None],
+        'remaining': total - completed if sprint.status in ('active', 'completed') else None,
     })
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def project_velocity(request, project_id):
+    from .sprint_workflow import issue_rows, story_points
+
+    project = Project.objects.filter(pk=project_id, organization=request.user.organization).first()
+    if project is None:
+        return Response({'error': 'Project not found'}, status=404)
+    sprints = project.sprints.filter(status='completed').order_by(F('completed_at').desc(nulls_last=True), '-end_date', '-id')
+    history = []
+    for sprint in sprints[:10]:
+        total, done = story_points(issue_rows(sprint))
+        history.append({'id': sprint.id, 'name': sprint.name,
+                        'committed': sprint.committed_points if sprint.committed_points is not None else total,
+                        'completed': done})
+    return Response({
+        'committed': sum(row['committed'] for row in history) if history else None,
+        'completed': sum(row['completed'] for row in history) if history else None,
+        'history': list(reversed(history)),
+    })
+
 
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])

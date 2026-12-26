@@ -1,25 +1,11 @@
 import React, { useEffect, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
-import { ArrowLeftIcon, PlusIcon, TrashIcon } from "@heroicons/react/24/outline";
+import { Link, useParams } from "react-router-dom";
+import { PlusIcon, TrashIcon } from "@heroicons/react/24/outline";
 import api from "../services/api";
+import { ProjectNavigation, WorkDialog, WorkHeader, WorkStats } from "../components/ProjectWorkspace";
 import "./KanbanBoard.css";
 
-const COLUMN_STATUS_MAP = {
-  "to do": "todo",
-  todo: "todo",
-  backlog: "backlog",
-  "in progress": "in_progress",
-  "in review": "in_review",
-  review: "in_review",
-  testing: "testing",
-  done: "done",
-};
-
 const IN_FLIGHT = ["in progress", "in review", "review", "testing"];
-
-function statusForColumn(columnName) {
-  return COLUMN_STATUS_MAP[String(columnName || "").trim().toLowerCase()] || null;
-}
 
 function priorityClass(priority) {
   const p = String(priority || "medium").toLowerCase();
@@ -50,7 +36,6 @@ function moveIssueBetweenColumns(previousBoard, issueId, targetColumnId, nextSta
 
 export default function KanbanBoard() {
   const { boardId } = useParams();
-  const navigate = useNavigate();
 
   const [board, setBoard] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -59,6 +44,7 @@ export default function KanbanBoard() {
   const [newIssueTitle, setNewIssueTitle] = useState("");
   const [moveError, setMoveError] = useState("");
   const [movingIssueId, setMovingIssueId] = useState(null);
+  const [pendingMove, setPendingMove] = useState(null);
 
   useEffect(() => { fetchBoard(); }, [boardId]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -74,26 +60,37 @@ export default function KanbanBoard() {
     }
   };
 
-  const handleDrop = async (column) => {
-    if (!draggedIssue || !board?.columns) return;
-    if (movingIssueId === draggedIssue.id) return;
-    const status = statusForColumn(column.name);
+  const moveIssue = async (issue, column, comment = "") => {
+    if (!issue || !column || !board?.columns || movingIssueId !== null) return;
+    const status = column.status;
     if (!status) {
       setMoveError(`Cannot move to "${column.name}": no status mapping configured.`);
       setDraggedIssue(null);
       return;
     }
-    if (status === draggedIssue.status) { setMoveError(""); setDraggedIssue(null); return; }
+
+    if (column.issues?.some((entry) => entry.id === issue.id)) return;
+    const transition = issue.allowed_transitions?.find((rule) => rule.status === status);
+    if (issue.status !== status && !transition) {
+      setMoveError(`This issue cannot move to ${column.name} from its current status.`);
+      return;
+    }
+    if (transition?.requires_comment && !comment.trim()) {
+      setPendingMove({ issue, column, comment: "" });
+      return;
+    }
 
     let previousBoard = null;
     try {
       setMoveError("");
-      const issueId = draggedIssue.id;
+      const issueId = issue.id;
       previousBoard = board;
       setMovingIssueId(issueId);
       setBoard((current) => moveIssueBetweenColumns(current, issueId, column.id, status));
       setDraggedIssue(null);
-      await api.put(`/api/agile/issues/${issueId}/`, { status, transition_comment: `Moved via board to ${column.name}` });
+      await api.post(`/api/agile/issues/${issueId}/move/`, { column_id: column.id, status, transition_comment: comment.trim() });
+      setPendingMove(null);
+      await fetchBoard();
     } catch (error) {
       if (previousBoard) setBoard(previousBoard);
       const responseData = error?.response?.data;
@@ -142,28 +139,13 @@ export default function KanbanBoard() {
   );
 
   return (
-    <div className="kb">
-      <button type="button" className="kb-back" onClick={() => navigate(-1)}>
-        <ArrowLeftIcon /> Back
-      </button>
-
-      <div className="kb-head">
-        <div className="kb-title">
-          <h1>{board.name}</h1>
-          <p className="kb-sub">{board.project_name ? `${board.project_name} · ` : ""}Drag issues across lanes to move work forward.</p>
-        </div>
-        <div className="kb-head-right">
-          <div className="kb-stats">
-            <span className="kb-stat"><b>{columns.length}</b><span>Lanes</span></span>
-            <span className="kb-stat"><b>{totalIssues}</b><span>Issues</span></span>
-            <span className="kb-stat"><b>{inFlight}</b><span>In flight</span></span>
-          </div>
-          <button type="button" className="kb-btn kb-btn-primary" onClick={() => setShowCreateIssue(true)}>
-            <PlusIcon /> New issue
-          </button>
-        </div>
-      </div>
-
+    <div className="pw-page">
+      <WorkHeader title={board.name} breadcrumb={[
+        { label: "Projects", to: "/projects" },
+        ...(board.project_id ? [{ label: board.project_name || "Project", to: `/projects/${board.project_id}?tab=boards` }] : []),
+      ]} actions={<button type="button" className="atlas-btn atlas-btn--primary" onClick={() => setShowCreateIssue(true)}><PlusIcon width={16} /> New issue</button>} />
+      {board.project_id && <ProjectNavigation projectId={board.project_id} />}
+      <div style={{ marginTop: 12 }}><WorkStats items={[["Lanes", columns.length], ["Issues", totalIssues], ["In flight", inFlight]]} /></div>
       {moveError ? <div className="kb-error">{moveError}</div> : null}
 
       {columns.length === 0 ? (
@@ -175,7 +157,7 @@ export default function KanbanBoard() {
               key={column.id}
               className="kb-col"
               onDragOver={(e) => e.preventDefault()}
-              onDrop={() => handleDrop(column)}
+              onDrop={(event) => { event.preventDefault(); moveIssue(draggedIssue, column); }}
             >
               <div className="kb-col-head">
                 <span className="kb-col-name">{column.name}</span>
@@ -191,10 +173,9 @@ export default function KanbanBoard() {
                       <article
                         key={issue.id}
                         className={`kb-card ${movingIssueId === issue.id ? "is-moving" : ""}`}
-                        draggable={movingIssueId !== issue.id}
-                        onDragStart={() => setDraggedIssue(issue)}
+                        draggable={movingIssueId === null}
+                        onDragStart={(event) => { event.dataTransfer.setData("text/plain", String(issue.id)); setDraggedIssue(issue); }}
                         onDragEnd={() => setDraggedIssue(null)}
-                        onClick={() => navigate(`/issues/${issue.id}`)}
                       >
                         <div className="kb-card-top">
                           <span className="kb-card-key">{issue.key || `ISS-${issue.id}`}</span>
@@ -202,12 +183,12 @@ export default function KanbanBoard() {
                             type="button"
                             className="kb-del"
                             aria-label="Delete issue"
-                            onClick={(e) => { e.stopPropagation(); handleDeleteIssue(issue.id); }}
+                            onClick={() => handleDeleteIssue(issue.id)}
                           >
                             <TrashIcon />
                           </button>
                         </div>
-                        <div className="kb-card-title">{issue.title}</div>
+                        <Link className="kb-card-title" to={`/issues/${issue.id}`}>{issue.title}</Link>
                         <div className="kb-card-meta">
                           <span className={`kb-pri ${priorityClass(issue.priority)}`}>{issue.priority || "medium"}</span>
                           {assignee ? (
@@ -217,6 +198,13 @@ export default function KanbanBoard() {
                             </span>
                           ) : null}
                         </div>
+                        <select className="atlas-input kb-move" aria-label={`Move ${issue.key || issue.title}`} value=""
+                          disabled={movingIssueId !== null}
+                          onChange={(event) => moveIssue(issue, columns.find((lane) => String(lane.id) === event.target.value))}>
+                          <option value="">{movingIssueId === issue.id ? "Moving…" : "Move to…"}</option>
+                          {columns.filter((lane) => lane.id !== column.id && (issue.status === lane.status || issue.allowed_transitions?.some((rule) => rule.status === lane.status)))
+                            .map((lane) => <option key={lane.id} value={lane.id}>{lane.name}</option>)}
+                        </select>
                       </article>
                     );
                   })
@@ -227,24 +215,33 @@ export default function KanbanBoard() {
         </div>
       )}
 
+      {pendingMove && (
+        <WorkDialog title={`Move to ${pendingMove.column.name}`} busy={movingIssueId !== null} onClose={() => setPendingMove(null)}>
+          <form className="pw-form" onSubmit={(event) => {
+            event.preventDefault();
+            moveIssue(pendingMove.issue, pendingMove.column, pendingMove.comment);
+          }}>
+            <label>Transition comment
+              <textarea className="atlas-input" value={pendingMove.comment}
+                onChange={(event) => setPendingMove({ ...pendingMove, comment: event.target.value })} required />
+            </label>
+            {moveError && <p role="alert">{moveError}</p>}
+            <button className="atlas-btn atlas-btn--primary" type="submit"
+              disabled={movingIssueId !== null || !pendingMove.comment.trim()}>Move issue</button>
+          </form>
+        </WorkDialog>
+      )}
       {showCreateIssue ? (
-        <div className="kb-overlay" onMouseDown={() => setShowCreateIssue(false)}>
-          <div className="kb-modal" onMouseDown={(e) => e.stopPropagation()}>
-            <h3>Create issue</h3>
-            <input
-              className="atlas-input"
-              autoFocus
-              value={newIssueTitle}
-              onChange={(e) => setNewIssueTitle(e.target.value)}
-              placeholder="Issue title"
-              onKeyDown={(e) => { if (e.key === "Enter") handleCreateIssue(); }}
-            />
-            <div className="kb-modal-actions">
-              <button type="button" className="kb-btn" onClick={() => setShowCreateIssue(false)}>Cancel</button>
-              <button type="button" className="kb-btn kb-btn-primary" onClick={handleCreateIssue} disabled={!newIssueTitle.trim()}>Create</button>
+        <WorkDialog title="Create issue" onClose={() => setShowCreateIssue(false)}>
+          <form className="pw-form" onSubmit={(event) => { event.preventDefault(); handleCreateIssue(); }}>
+            <input className="atlas-input" aria-label="Issue title" value={newIssueTitle}
+              onChange={(event) => setNewIssueTitle(event.target.value)} placeholder="Issue title" required />
+            <div className="pw-form-footer">
+              <button type="button" className="atlas-btn atlas-btn--default" onClick={() => setShowCreateIssue(false)}>Cancel</button>
+              <button type="submit" className="atlas-btn atlas-btn--primary" disabled={!newIssueTitle.trim()}>Create</button>
             </div>
-          </div>
-        </div>
+          </form>
+        </WorkDialog>
       ) : null}
     </div>
   );

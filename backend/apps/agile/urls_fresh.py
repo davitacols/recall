@@ -27,6 +27,7 @@ urlpatterns = [
     path('projects/<int:project_id>/sprints/', agile_fresh.sprints, name='sprints'),
     path('projects/<int:project_id>/issues/', agile_fresh.issues, name='issues'),
     path('projects/<int:project_id>/labels/', agile_fresh.labels, name='labels'),
+    path('projects/<int:project_id>/velocity/', time_tracking_endpoints.project_velocity, name='project_velocity'),
     path('projects/<int:project_id>/roadmap/', agile_fresh.project_roadmap, name='project_roadmap'),
     path('projects/<int:project_id>/backlog/', agile_fresh.backlog, name='backlog'),
     

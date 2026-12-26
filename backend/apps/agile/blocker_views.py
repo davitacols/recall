@@ -6,7 +6,8 @@ from django.shortcuts import get_object_or_404
 from django.db import transaction
 from .models import Blocker
 from apps.organizations.models import User
-from apps.organizations.permissions import Permission, has_project_permission
+from rest_framework import serializers
+from .delivery_views import resolve_blocker_record
 
 
 def _resolve_blocker_assignee(request, data, current_assignee_id=None):
@@ -23,41 +24,14 @@ def _resolve_blocker_assignee(request, data, current_assignee_id=None):
         return None, Response({'error': 'Assignee must belong to your organization'}, status=status.HTTP_400_BAD_REQUEST)
     return user.id, None
 
-@api_view(['GET', 'POST'])
-@permission_classes([IsAuthenticated])
-def blockers_list(request):
-    if request.method == 'GET':
-        blockers = Blocker.objects.filter(organization=request.user.organization).order_by('-created_at')
-        data = [{
-            'id': b.id,
-            'title': b.title,
-            'description': b.description,
-            'status': b.status,
-            'blocker_type': b.blocker_type,
-            'issue': {'id': b.issue.id, 'title': b.issue.title} if b.issue else None,
-            'reported_by': {'id': b.reported_by.id, 'full_name': b.reported_by.full_name} if b.reported_by else None,
-            'assigned_to': {'id': b.assigned_to.id, 'full_name': b.assigned_to.full_name} if b.assigned_to else None,
-            'created_at': b.created_at,
-            'resolved_at': b.resolved_at
-        } for b in blockers]
-        return Response(data)
-    
-    elif request.method == 'POST':
-        assignee_id, error_response = _resolve_blocker_assignee(request, request.data)
-        if error_response:
-            return error_response
+class BlockerFields(serializers.Serializer):
+    title = serializers.CharField(max_length=255, required=False)
+    description = serializers.CharField(max_length=4000, allow_blank=True, required=False)
+    status = serializers.ChoiceField(choices=Blocker.STATUS_CHOICES, required=False)
+    type = serializers.ChoiceField(choices=Blocker.BLOCKER_TYPES, source='blocker_type', required=False)
+    blocker_type = serializers.ChoiceField(choices=Blocker.BLOCKER_TYPES, required=False)
+    resolution_notes = serializers.CharField(max_length=4000, required=False, allow_blank=True)
 
-        blocker = Blocker.objects.create(
-            organization=request.user.organization,
-            title=request.data['title'],
-            description=request.data.get('description', ''),
-            blocker_type=request.data.get('blocker_type', request.data.get('type', 'technical')),
-            issue_id=request.data.get('issue_id'),
-            reported_by=request.user,
-            assigned_to_id=assignee_id,
-            status='active'
-        )
-        return Response({'id': blocker.id}, status=status.HTTP_201_CREATED)
 
 @api_view(['GET', 'PUT', 'DELETE'])
 @permission_classes([IsAuthenticated])
@@ -67,41 +41,47 @@ def blocker_detail(request, pk):
     if request.method != 'GET':
         blockers = blockers.select_for_update()
     blocker = get_object_or_404(blockers, pk=pk)
-    if request.method != 'GET' and blocker.project_id and not has_project_permission(
-        request.user, Permission.EDIT_ISSUE.value, blocker.project_id,
-    ):
-        return Response({'error': 'Permission denied for this project'}, status=status.HTTP_403_FORBIDDEN)
-    
-    if request.method == 'GET':
-        return Response({
-            'id': blocker.id,
-            'title': blocker.title,
-            'description': blocker.description,
-            'status': blocker.status,
-            'blocker_type': blocker.blocker_type,
-            'issue': {'id': blocker.issue.id, 'title': blocker.issue.title} if blocker.issue else None,
-            'reported_by': {'id': blocker.reported_by.id, 'full_name': blocker.reported_by.full_name} if blocker.reported_by else None,
-            'assigned_to': {'id': blocker.assigned_to.id, 'full_name': blocker.assigned_to.full_name} if blocker.assigned_to else None,
-            'created_at': blocker.created_at,
-            'resolved_at': blocker.resolved_at
-        })
-    
-    elif request.method == 'PUT':
-        assignee_id, error_response = _resolve_blocker_assignee(request, request.data, blocker.assigned_to_id)
-        if error_response:
-            return error_response
+    from .agile_fresh import can_resolve_blocker
 
-        blocker.title = request.data.get('title', blocker.title)
-        blocker.description = request.data.get('description', blocker.description)
-        blocker.status = request.data.get('status', blocker.status)
-        blocker.blocker_type = request.data.get('blocker_type', request.data.get('type', blocker.blocker_type))
-        blocker.assigned_to_id = assignee_id
-        if request.data.get('status') == 'resolved' and not blocker.resolved_at:
-            from django.utils import timezone
-            blocker.resolved_at = timezone.now()
-        blocker.save(update_fields=['title', 'description', 'status', 'blocker_type', 'assigned_to', 'resolved_at'])
-        return Response({'message': 'Blocker updated'})
-    
-    elif request.method == 'DELETE':
+    if request.method != 'GET' and not can_resolve_blocker(request.user, blocker):
+        return Response({'error': 'Permission denied for this project'}, status=403)
+
+    if request.method == 'GET':
+        link = blocker.blocked_issues.select_related('issue').order_by('pk').first()
+        return Response({
+            'id': blocker.id, 'title': blocker.title, 'description': blocker.description,
+            'status': blocker.status, 'blocker_type': blocker.blocker_type,
+            'project_id': blocker.project_id, 'sprint_id': blocker.sprint_id,
+            'issue': {'id': link.issue_id, 'title': link.issue.title} if link else None,
+            'reported_by': {'id': blocker.blocked_by_id, 'full_name': blocker.blocked_by.get_full_name()},
+            'assigned_to': {'id': blocker.assigned_to_id, 'full_name': blocker.assigned_to.get_full_name()} if blocker.assigned_to else None,
+            'created_at': blocker.created_at, 'resolved_at': blocker.resolved_at,
+            'resolution_notes': blocker.resolution_notes,
+        })
+
+    if request.method == 'DELETE':
         blocker.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
+
+    fields = BlockerFields(data=request.data)
+    fields.is_valid(raise_exception=True)
+    changes = fields.validated_data
+    if blocker.status == 'resolved':
+        if changes.get('status') == 'resolved':
+            return Response({'message': 'Blocker resolved'})
+        return Response({'error': 'This blocker was already resolved.'}, status=409)
+    owner, error = _resolve_blocker_assignee(request, request.data, blocker.assigned_to_id)
+    if error:
+        return error
+
+    target = changes.pop('status', blocker.status)
+    notes = changes.pop('resolution_notes', '')
+    for key, value in changes.items():
+        setattr(blocker, key, value)
+    blocker.assigned_to_id = owner
+    if target != 'resolved':
+        blocker.status = target
+    blocker.save(update_fields=[*changes, 'status', 'assigned_to'])
+    if target == 'resolved':
+        resolve_blocker_record(blocker, notes)
+    return Response({'message': 'Blocker updated'})

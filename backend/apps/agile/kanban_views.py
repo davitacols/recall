@@ -114,19 +114,10 @@ def assign_issue_to_sprint(request, issue_id):
     if not org:
         return Response({'error': 'User does not have an organization'}, status=400)
     
+    from .agile_fresh import update_issue
+
     try:
         issue = Issue.objects.get(id=issue_id, organization=org)
-        sprint_id = request.data.get('sprint_id')
-        
-        if sprint_id:
-            sprint = Sprint.objects.get(id=sprint_id, project=issue.project, organization=org)
-            issue.sprint = sprint
-        else:
-            issue.sprint = None
-        
-        issue.save()
-        return Response({'message': 'Issue assigned to sprint'})
     except Issue.DoesNotExist:
         return Response({'error': 'Issue not found'}, status=404)
-    except Sprint.DoesNotExist:
-        return Response({'error': 'Sprint not found in this project'}, status=400)
+    return update_issue(request, issue, {'sprint_id': request.data.get('sprint_id')})

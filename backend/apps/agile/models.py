@@ -36,6 +36,11 @@ class Sprint(models.Model):
     goal = models.TextField(blank=True)
     status = models.CharField(max_length=20, choices=STATUS_CHOICES, default='planning')
     
+    started_at = models.DateTimeField(null=True, blank=True)
+    completed_at = models.DateTimeField(null=True, blank=True)
+    committed_points = models.IntegerField(null=True, blank=True)
+    closeout = models.JSONField(null=True, blank=True)
+
     summary = models.TextField(blank=True)
     completed_count = models.IntegerField(default=0)
     blocked_count = models.IntegerField(default=0)
@@ -154,7 +159,7 @@ class Issue(models.Model):
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
     due_date = models.DateField(null=True, blank=True)
-    status_changed_at = models.DateTimeField(auto_now=True)
+    status_changed_at = models.DateTimeField(default=timezone.now)
     
     # Developer-focused fields
     branch_name = models.CharField(max_length=255, blank=True, help_text='Git branch name')
@@ -202,8 +207,13 @@ class Issue(models.Model):
         if not self.sprint and not self.in_backlog and self.status == 'backlog':
             self.in_backlog = True
         
+        fields = kwargs.get('update_fields')
+        if old_status and old_status != self.status and (fields is None or 'status' in fields):
+            self.status_changed_at = timezone.now()
+            if fields is not None:
+                kwargs['update_fields'] = set(fields) | {'status_changed_at'}
         super().save(*args, **kwargs)
-        
+
         try:
             from apps.organizations.automation_engine import trigger_automation
             from apps.organizations.analytics_engine import AnalyticsEngine
@@ -335,6 +345,7 @@ class Retrospective(models.Model):
     
     class Meta:
         db_table = 'retrospectives'
+        constraints = [models.UniqueConstraint(fields=['sprint'], name='one_retrospective_per_sprint')]
         ordering = ['-created_at']
 
 class SprintUpdate(models.Model):

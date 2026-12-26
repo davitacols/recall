@@ -16,15 +16,11 @@ function normalizeItems(data) {
   return [];
 }
 
-// Returns null, not 0, when there is no velocity data. /api/agile/projects/
-// <id>/velocity/ has no backend — only a SprintVelocity model — so it 404s and
-// this used to render a confident "0%" completion rate. A wrong number is worse
-// than a blank: the other tiles already show "—" when they have nothing.
 function safeCompletionRate(velocity) {
   if (!velocity) return null;
   const completed = velocity.completed_story_points ?? velocity.completed ?? 0;
   const committed = velocity.committed_story_points ?? velocity.committed ?? 0;
-  if (!committed) return 0;
+  if (!committed) return null;
   return Math.round((completed / committed) * 100);
 }
 
@@ -65,6 +61,8 @@ export default function Reports() {
     }
     let mounted = true;
     setReportLoading(true);
+    setError("");
+    setVelocity(null);
     Promise.allSettled([
       api.get(`/api/agile/projects/${selectedProject}/sprints/`),
       api.get(`/api/agile/projects/${selectedProject}/velocity/`),
@@ -72,6 +70,7 @@ export default function Reports() {
       if (!mounted) return;
       const list = sprintRes.status === "fulfilled" ? normalizeItems(sprintRes.value.data) : [];
       setSprints(list);
+      if (sprintRes.status === "rejected" || velRes.status === "rejected") setError("Some reporting data could not be loaded.");
       setSelectedSprint((cur) => (list.some((s) => String(s.id) === String(cur)) ? cur : String(list[0]?.id || "")));
       setVelocity(velRes.status === "fulfilled" ? velRes.value.data : null);
     }).finally(() => mounted && setReportLoading(false));
@@ -84,15 +83,16 @@ export default function Reports() {
       return;
     }
     let mounted = true;
+    setBurndown(null);
     api.get(`/api/agile/sprints/${selectedSprint}/burndown/`)
       .then((res) => mounted && setBurndown(res.data))
-      .catch(() => mounted && setBurndown(null));
+      .catch(() => mounted && setError("Burndown could not be loaded for this sprint."));
     return () => { mounted = false; };
   }, [selectedSprint]);
 
   const completionRate = safeCompletionRate(velocity);
   const burndownPoints = burndown?.data || [];
-  const remaining = burndownPoints[burndownPoints.length - 1]?.actual ?? 0;
+  const remaining = burndown?.remaining ?? "—";
 
   const stats = useMemo(() => ([
     {
@@ -191,13 +191,14 @@ function BurndownChart({ points }) {
   const stepX = (w - pad * 2) / Math.max(points.length - 1, 1);
   const y = (v) => h - pad - ((v / max) * (h - pad * 2));
   const idealPath = points.map((p, i) => `${i === 0 ? "M" : "L"} ${pad + i * stepX} ${y(p.ideal || 0)}`).join(" ");
-  const actualPath = points.map((p, i) => `${i === 0 ? "M" : "L"} ${pad + i * stepX} ${y(p.actual || 0)}`).join(" ");
+  const actual = points.map((point, index) => ({ ...point, x: pad + index * stepX })).filter((point) => point.actual != null);
+  const actualPath = actual.map((point, index) => `${index === 0 ? "M" : "L"} ${point.x} ${y(point.actual)}`).join(" ");
   return (
     <svg width="100%" height={h} viewBox={`0 0 ${w} ${h}`} preserveAspectRatio="none" style={{ background: "var(--app-surface-alt)", borderRadius: 4 }}>
       <path d={idealPath} stroke="var(--n50)" strokeDasharray="4 4" strokeWidth="2" fill="none" />
       <path d={actualPath} stroke="var(--b400)" strokeWidth="2.5" fill="none" />
-      {points.map((p, i) => (
-        <circle key={i} cx={pad + i * stepX} cy={y(p.actual || 0)} r="3" fill="var(--b400)" />
+      {actual.map((point) => (
+        <circle key={point.date} cx={point.x} cy={y(point.actual)} r="3" fill="var(--b400)" />
       ))}
     </svg>
   );

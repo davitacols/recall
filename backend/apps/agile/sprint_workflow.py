@@ -1,11 +1,13 @@
 from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
 from rest_framework import serializers
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 
 from apps.organizations.models import Organization
 from apps.organizations.permissions import Permission, has_project_permission
 
-from .models import Project, Sprint
+from .models import Blocker, BurndownData, Project, Sprint
 
 
 class SprintFields(serializers.Serializer):
@@ -58,10 +60,19 @@ def update_sprint(user, sprint, data):
             organization_id=locked.organization_id, project_id=locked.project_id, status='active',
         ).exclude(pk=locked.pk).exists():
             raise ValidationError({'error': 'Complete the active sprint for this project before starting another.'})
+    if current != next_status and next_status == 'active':
+        locked.started_at = timezone.now()
+        locked.committed_points = story_points(issue_rows(locked))[0]
+    if current != next_status and next_status == 'completed':
+        rows = issue_rows(locked)
+        locked.completed_at = timezone.now()
+        locked.closeout = {'issues': rows, 'blocked': open_blocker_count(locked)}
     for key, value in values.items():
         setattr(locked, key, value)
     locked.status = next_status
     locked.save()
+    if current != next_status:
+        record_burndown(locked)
     return locked
 
 
@@ -71,3 +82,60 @@ def delete_sprint(user, sprint):
     with transaction.atomic():
         sprint.issues.update(in_backlog=True)
         sprint.delete()
+
+
+def issue_rows(sprint):
+    if sprint.closeout is not None:
+        return sprint.closeout['issues']
+    return [{
+        'id': issue.id,
+        'key': issue.key,
+        'title': issue.title,
+        'description': issue.description,
+        'status': issue.status,
+        'priority': issue.priority,
+        'issue_type': issue.issue_type,
+        'assignee': issue.assignee.get_full_name() if issue.assignee else None,
+        'assignee_id': issue.assignee_id,
+        'story_points': issue.story_points,
+        'due_date': issue.due_date.isoformat() if issue.due_date else None,
+    } for issue in sprint.issues.select_related('assignee')]
+
+
+def open_blocker_count(sprint):
+    return Blocker.objects.filter(organization_id=sprint.organization_id).filter(
+        Q(sprint=sprint) | Q(blocked_issues__issue__sprint=sprint),
+    ).exclude(status='resolved').distinct().count()
+
+
+def sprint_counts(sprint, rows=None):
+    if rows is None:
+        rows = issue_rows(sprint)
+    return {
+        'issue_count': len(rows),
+        'completed': sum(row['status'] == 'done' for row in rows),
+        'in_progress': sum(row['status'] in ('in_progress', 'in_review', 'testing') for row in rows),
+        'todo': sum(row['status'] in ('todo', 'backlog') for row in rows),
+        'blocked': (sprint.closeout['blocked'] if sprint.closeout is not None
+                    else open_blocker_count(sprint)),
+    }
+
+
+def story_points(rows):
+    total = sum(row['story_points'] or 0 for row in rows)
+    done = sum((row['story_points'] or 0) for row in rows if row['status'] == 'done')
+    return total, done
+
+
+def record_active_burndown(*sprint_ids):
+    for sprint in Sprint.objects.filter(pk__in={sid for sid in sprint_ids if sid}, status='active'):
+        record_burndown(sprint)
+
+
+def record_burndown(sprint):
+    total, done = story_points(issue_rows(sprint))
+    BurndownData.objects.update_or_create(
+        sprint=sprint, date=timezone.localdate(),
+        defaults={'organization_id': sprint.organization_id,
+                  'remaining_points': total - done, 'completed_points': done},
+    )

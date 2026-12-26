@@ -80,3 +80,30 @@ def validate_parent(issue, parent_id):
         if parent is None:
             raise ValidationError({'error': 'Select a parent issue from the same project.'})
         parent_id = parent['parent_issue_id']
+
+
+COLUMN_NAMES = {
+    'backlog': ('Backlog',),
+    'todo': ('To Do', 'Todo'),
+    'in_progress': ('In Progress',),
+    'in_review': ('In Review', 'Review'),
+    'testing': ('Testing',),
+    'done': ('Done',),
+}
+
+
+def column_status(column):
+    name = column.name.strip().casefold()
+    return next((status for status, names in COLUMN_NAMES.items()
+                 if any(name == label.casefold() for label in names)), None)
+
+
+def status_column(board, status):
+    columns = list(board.columns.order_by('order', 'pk'))
+    existing = next((column for column in columns if column_status(column) == status), None)
+    if existing:
+        return existing
+    if status in COLUMN_NAMES:
+        return board.columns.create(name=COLUMN_NAMES[status][0],
+                                    order=max((column.order for column in columns), default=-1) + 1)
+    return None

@@ -98,9 +98,10 @@ def project_analytics(request, project_id):
     sprints = Sprint.objects.filter(project=project)
     sprint_stats = []
     for sprint in sprints:
-        sprint_issues = Issue.objects.filter(sprint=sprint)
-        completed = sprint_issues.filter(status='done').count()
-        total = sprint_issues.count()
+        from .sprint_workflow import sprint_counts
+        counts = sprint_counts(sprint)
+        completed = counts['completed']
+        total = counts['issue_count']
         
         sprint_stats.append({
             'id': sprint.id,

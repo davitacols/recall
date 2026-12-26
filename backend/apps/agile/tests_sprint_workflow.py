@@ -108,3 +108,104 @@ class AgileWorkflowTests(TestCase):
         blocker = self.client.get(issue_url).data['blockers'][0]
         self.assertEqual(blocker['status'], 'resolved')
         self.assertEqual(blocker['resolution_notes'], 'Repository supplied.')
+
+    def test_closeout_is_stable_across_carry_forward_and_drives_history_and_reports(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        now = timezone.localdate()
+        self.window.update(start_date=(now - timedelta(days=5)).isoformat(),
+                           end_date=(now + timedelta(days=7)).isoformat())
+        sprint = self.create_sprint()
+        sprint_id = sprint['id']
+        detail = f'/api/agile/sprints/{sprint_id}/detail/'
+        planned = self.create_sprint('Late plan')
+        Sprint.objects.filter(pk=planned['id']).update(end_date=now - timedelta(days=1))
+        legacy = Sprint.objects.create(organization=self.org, name='Older sprint', status='completed',
+                                       start_date=now - timedelta(days=8), end_date=now - timedelta(days=1))
+        issue = self.issue(1, sprint_id=sprint_id, story_points=5)
+        url = f'/api/agile/issues/{issue.id}/'
+        self.assertEqual(self.client.patch(detail, {'status': 'active'}, format='json').status_code, 200)
+        self.assertEqual(self.client.patch(url, {'status': 'done'}, format='json').status_code, 200)
+        self.assertEqual(self.client.patch(detail, {'status': 'completed'}, format='json').status_code, 200)
+        self.assertEqual(self.client.post(f'/api/agile/projects/{self.project.id}/backlog/',
+                                          {'issue_id': issue.id}, format='json').status_code, 200)
+        self.assertEqual(self.client.patch(url, {'status': 'in_progress', 'story_points': 8}, format='json').status_code, 200)
+        self.assertEqual(self.client.get(detail).data['issues'][0]['story_points'], 5)
+        history = self.client.get('/api/agile/sprint-history/').data
+        self.assertEqual([row['id'] for row in history], [sprint_id, legacy.id])
+        self.assertIsNone(history[1]['project_id'])
+        self.assertEqual(history[0]['completed'], 1)
+        velocity = self.client.get(f'/api/agile/projects/{self.project.id}/velocity/').data
+        self.assertEqual((velocity['committed'], velocity['completed']), (5, 5))
+        chart = self.client.get(f'/api/agile/sprints/{sprint_id}/burndown/').data
+        self.assertEqual(chart['remaining'], 0)
+        self.assertEqual(chart['actual_line'][-1]['remaining'], 0)
+        self.assertIsNone(chart['data'][-1]['actual'])
+        self.assertEqual(self.client.get(f'/api/agile/sprints/{sprint_id}/analytics/').data['issues']['total'], 1)
+        self.assertEqual(self.client.patch(url, {'sprint_id': sprint_id}, format='json').status_code, 400)
+
+    def test_issue_updates_and_board_moves_use_the_same_transition_and_timestamp(self):
+        from datetime import timedelta
+        from django.utils import timezone
+        from apps.agile.models import Column
+
+        review = Column.objects.create(board=self.board, name='In Review', order=0)
+        testing = Column.objects.create(board=self.board, name='Testing', order=1)
+        issue = self.issue(1, column=review)
+        when = timezone.now() - timedelta(days=2)
+        Issue.objects.filter(pk=issue.id).update(status='in_review', status_changed_at=when)
+        url = f'/api/agile/issues/{issue.id}/'
+        self.assertEqual(self.client.patch(url, {'title': 'Copy edit'}, format='json').status_code, 200)
+        issue.refresh_from_db()
+        self.assertEqual(issue.status_changed_at, when)
+        WorkflowTransition.objects.create(organization=self.org, from_status='in_review',
+                                          to_status='testing', requires_comment=True)
+        move = {'column_id': testing.id, 'status': 'testing'}
+        self.assertEqual(self.client.post(f'{url}move/', move, format='json').status_code, 400)
+        self.assertEqual(self.client.post(f'{url}move/', {
+            **move, 'transition_comment': 'Ready for testing',
+        }, format='json').status_code, 200)
+        issue.refresh_from_db()
+        self.assertEqual(issue.column_id, testing.id)
+        self.assertIsNone(issue.sprint_id)
+        self.assertGreater(issue.status_changed_at, when)
+
+    def test_bulk_transition_rolls_back_when_one_issue_fails(self):
+        first, second = self.issue(1), self.issue(2)
+        Issue.objects.filter(pk=second.id).update(status='backlog')
+        response = self.client.post('/api/agile/issues/bulk-update/', {
+            'issue_ids': [first.id, second.id], 'updates': {'status': 'in_progress'},
+        }, format='json')
+        self.assertEqual(response.status_code, 400)
+        first.refresh_from_db()
+        second.refresh_from_db()
+        self.assertEqual((first.status, second.status), ('todo', 'backlog'))
+
+    def test_current_sprint_is_project_scoped_and_retrospective_saves_converge(self):
+        another = Project.objects.create(organization=self.org, name='Other', key='OTH')
+        first = self.create_sprint()
+        other = Sprint.objects.create(organization=self.org, project=another, status='active', **self.window)
+        self.assertEqual(self.client.patch(f'/api/agile/sprints/{first["id"]}/detail/',
+                                          {'status': 'active'}, format='json').status_code, 200)
+        current = self.client.get('/api/agile/current-sprint/', {'project_id': another.id}).data
+        self.assertEqual(current['id'], other.id)
+        saved = self.client.post('/api/agile/retrospectives/', {
+            'sprint_id': other.id, 'what_went_well': ['Delivered on time'],
+        }, format='json')
+        endpoint = f'/api/agile/sprints/{other.id}/retrospective/'
+        updated = self.client.post(endpoint, {'action_items': ['Document handoff']}, format='json')
+        self.assertEqual(updated.data['id'], saved.data['id'])
+        self.assertEqual(self.client.get(endpoint).data['what_went_well'], ['Delivered on time'])
+
+    def test_global_blocker_resolves_project_item_and_displays_notes(self):
+        url = '/api/agile/blockers/'
+        created = self.client.post(url, {
+            'project_id': self.project.id, 'title': 'Awaiting artwork', 'type': 'dependency',
+        }, format='json')
+        self.assertEqual(created.status_code, 201, created.data)
+        self.assertIsNone(created.data['sprint_id'])
+        self.assertEqual(self.client.post(f'{url}{created.data["id"]}/resolve/',
+                                         {'resolution_notes': 'Artwork supplied'}, format='json').status_code, 200)
+        self.assertEqual(self.client.get(url).data, [])
+        self.assertEqual(self.client.get(url, {'status': 'resolved'}).data[0]['resolution_notes'], 'Artwork supplied')

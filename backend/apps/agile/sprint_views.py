@@ -5,7 +5,7 @@ from rest_framework import status
 from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
 from .models import Sprint, Issue, Project
-from .sprint_workflow import create_sprint, update_sprint, delete_sprint
+from .sprint_workflow import create_sprint, update_sprint, delete_sprint, issue_rows
 
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
@@ -24,8 +24,8 @@ def sprints_list(request):
             'status': 'planning' if s.status == 'planned' else s.status,
             'project_id': s.project_id,
             'project_name': s.project.name if s.project_id else None,
-            'completed_count': s.done_issues,
-            'blocked_count': s.open_blockers,
+            'completed_count': sum(row['status'] == 'done' for row in s.closeout['issues']) if s.closeout is not None else s.done_issues,
+            'blocked_count': s.closeout['blocked'] if s.closeout is not None else s.open_blockers,
             'decisions_made': s.decisions_made,
             'created_at': s.created_at
         } for s in sprints]
@@ -48,7 +48,7 @@ def sprint_detail(request, pk):
     sprint = get_object_or_404(Sprint, pk=pk, organization=request.user.organization)
     
     if request.method == 'GET':
-        issues = Issue.objects.filter(sprint=sprint)
+        issues = issue_rows(sprint)
         return Response({
             'id': sprint.id,
             'name': sprint.name,
@@ -58,11 +58,11 @@ def sprint_detail(request, pk):
             'status': sprint.status,
             'created_at': sprint.created_at,
             'issues': [{
-                'id': i.id,
-                'title': i.title,
-                'status': i.status,
-                'priority': i.priority,
-                'assignee': {'id': i.assignee.id, 'full_name': i.assignee.full_name} if i.assignee else None
+                'id': i['id'],
+                'title': i['title'],
+                'status': i['status'],
+                'priority': i['priority'],
+                'assignee': {'id': i['assignee_id'], 'full_name': i['assignee']} if i['assignee_id'] else None
             } for i in issues]
         })
     
@@ -77,10 +77,13 @@ def sprint_detail(request, pk):
 @api_view(['GET'])
 @permission_classes([IsAuthenticated])
 def current_sprint(request):
-    sprint = Sprint.objects.filter(
-        organization=request.user.organization,
-        status='active'
-    ).first()
+    sprints = Sprint.objects.filter(organization=request.user.organization, status='active')
+    project_id = request.query_params.get('project_id')
+    if project_id:
+        if not project_id.isascii() or not project_id.isdecimal() or len(project_id) > 18:
+            return Response({'error': 'Choose a valid project.'}, status=400)
+        sprints = sprints.filter(project_id=project_id)
+    sprint = sprints.order_by('-start_date', '-id').first()
     
     if not sprint:
         return Response({'message': 'No active sprint'}, status=status.HTTP_404_NOT_FOUND)

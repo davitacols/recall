@@ -2,15 +2,20 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from django.utils import timezone
+from collections import Counter
 from datetime import timedelta
 
+from django.db import transaction
 from django.db.models import Count, Q, Avg, F, DurationField
 from django.db.models.functions import Coalesce, Now
 from apps.agile.models import Sprint, Issue, Blocker, Retrospective
 from apps.conversations.models import Conversation
+from apps.organizations.permissions import Permission, has_project_permission
+from .sprint_workflow import issue_rows, sprint_counts, story_points
 
 @api_view(['POST'])
 @permission_classes([IsAuthenticated])
+@transaction.atomic
 def auto_generate_retrospective(request, sprint_id):
     """Auto-generate retrospective from sprint data"""
     try:
@@ -18,21 +23,21 @@ def auto_generate_retrospective(request, sprint_id):
     except Sprint.DoesNotExist:
         return Response({'error': 'Sprint not found'}, status=404)
     
+    if not has_project_permission(request.user, Permission.EDIT_ISSUE.value, sprint.project_id):
+        return Response({'error': 'You cannot edit the retrospective for this project.'}, status=403)
+    sprint = Sprint.objects.select_for_update().get(pk=sprint.pk)
     # Check if retrospective already exists
     retro = Retrospective.objects.filter(sprint=sprint).first()
     if retro:
         return Response({'error': 'Retrospective already exists'}, status=400)
     
     # Analyze sprint data
-    issues = sprint.issues.all()
-    total_issues = issues.count()
-    completed_issues = issues.filter(status='done').count()
-    in_progress = issues.filter(status='in_progress').count()
-    
-    # Calculate velocity
-    completed_points = sum((i.story_points or 0) for i in issues.filter(status='done'))
-    total_points = sum([i.story_points or 0 for i in issues])
-    
+    issues = issue_rows(sprint)
+    total_issues = len(issues)
+    completed_issues = sum(row['status'] == 'done' for row in issues)
+    in_progress = sum(row['status'] in ('in_progress', 'in_review', 'testing') for row in issues)
+    total_points, completed_points = story_points(issues)
+
     # Get blockers
     blockers = sprint.blockers.all()
     active_blockers = blockers.filter(status='active').count()
@@ -113,30 +118,23 @@ def sprint_analytics(request, sprint_id):
     except Sprint.DoesNotExist:
         return Response({'error': 'Sprint not found'}, status=404)
     
-    issues = sprint.issues.all()
-    
-    # Issue breakdown
-    by_status = issues.values('status').annotate(count=Count('id'))
-    by_priority = issues.values('priority').annotate(count=Count('id'))
-    
-    # Story points
-    total_points = sum([i.story_points or 0 for i in issues])
-    completed_points = sum([i.story_points or 0 for i in issues.filter(status='done')])
-    
-    # Blockers
+    rows = issue_rows(sprint)
+    by_status = Counter(row['status'] for row in rows)
+    by_priority = Counter(row['priority'] for row in rows)
+    total_points, completed_points = story_points(rows)
+    committed = sprint.committed_points if sprint.committed_points is not None else total_points
     blockers = sprint.blockers.all()
     blocker_types = blockers.values('blocker_type').annotate(count=Count('id'))
-    
-    # Team performance
-    assignees = issues.values('assignee__id', 'assignee__first_name', 'assignee__last_name').annotate(
-        assigned_count=Count('id'),
-        completed_count=Count('id', filter=Q(status='done'))
-    )
-    
-    # Velocity trend
-    from apps.agile.models import SprintVelocity
-    velocity = SprintVelocity.objects.filter(sprint=sprint).first()
-    
+    assignees = {}
+    for row in rows:
+        name = (row['assignee'] or '').partition(' ')
+        person = assignees.setdefault(row['assignee_id'], {
+            'assignee__id': row['assignee_id'], 'assignee__first_name': name[0],
+            'assignee__last_name': name[2], 'assigned_count': 0, 'completed_count': 0,
+        })
+        person['assigned_count'] += 1
+        person['completed_count'] += row['status'] == 'done'
+
     return Response({
         'sprint_id': sprint.id,
         'sprint_name': sprint.name,
@@ -144,9 +142,9 @@ def sprint_analytics(request, sprint_id):
         'end_date': sprint.end_date.isoformat(),
         'status': sprint.status,
         'issues': {
-            'total': issues.count(),
-            'by_status': list(by_status),
-            'by_priority': list(by_priority)
+            'total': len(rows),
+            'by_status': [{'status': key, 'count': count} for key, count in by_status.items()],
+            'by_priority': [{'priority': key, 'count': count} for key, count in by_priority.items()]
         },
         'story_points': {
             'total': total_points,
@@ -159,11 +157,11 @@ def sprint_analytics(request, sprint_id):
             'resolved': blockers.filter(status='resolved').count(),
             'by_type': list(blocker_types)
         },
-        'team_performance': list(assignees),
+        'team_performance': list(assignees.values()),
         'velocity': {
-            'planned_points': velocity.planned_points if velocity else 0,
-            'completed_points': velocity.completed_points if velocity else 0,
-            'velocity': velocity.velocity if velocity else 0
+            'planned_points': committed,
+            'completed_points': completed_points,
+            'velocity': completed_points
         }
     })
 
@@ -171,23 +169,23 @@ def sprint_analytics(request, sprint_id):
 @permission_classes([IsAuthenticated])
 def sprint_trends(request):
     """Get sprint trends over time"""
-    from apps.agile.models import SprintVelocity
-    
-    limit = int(request.GET.get('limit', 10))
+    try:
+        limit = max(1, min(100, int(request.query_params.get('limit', 10))))
+    except ValueError:
+        return Response({'error': 'Enter a valid limit.'}, status=400)
     
     sprints = Sprint.objects.filter(
         organization=request.user.organization,
         status='completed'
-    ).order_by('-end_date')[:limit]
+    ).order_by(F('completed_at').desc(nulls_last=True), '-end_date', '-id')[:limit]
     
     trends = []
     for sprint in sprints:
-        issues = sprint.issues.all()
-        completed = issues.filter(status='done').count()
-        total = issues.count()
-        
-        velocity = SprintVelocity.objects.filter(sprint=sprint).first()
-        
+        rows = issue_rows(sprint)
+        counts = sprint_counts(sprint, rows)
+        completed, total = counts['completed'], counts['issue_count']
+        _, completed_points = story_points(rows)
+
         trends.append({
             'sprint_id': sprint.id,
             'sprint_name': sprint.name,
@@ -195,8 +193,8 @@ def sprint_trends(request):
             'completion_rate': round(completed / total * 100, 1) if total > 0 else 0,
             'issues_completed': completed,
             'issues_total': total,
-            'velocity': velocity.velocity if velocity else 0,
-            'blockers': sprint.blockers.count()
+            'velocity': completed_points,
+            'blockers': counts['blocked']
         })
     
     return Response({

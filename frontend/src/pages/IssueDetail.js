@@ -645,7 +645,7 @@ export default function IssueDetailPage() {
               renderValue={() => <span style={{ fontSize: 13 }}>{issue.sprint_name || "None"}</span>}
             >
               <SelectOption onSelect={() => patch({ sprint_id: null })}>None</SelectOption>
-              {sprints.map((s) => (
+              {sprints.filter((s) => s.status !== "completed" || s.id === issue.sprint_id).map((s) => (
                 <SelectOption key={s.id} onSelect={() => patch({ sprint_id: s.id })}>
                   {s.name}
                 </SelectOption>

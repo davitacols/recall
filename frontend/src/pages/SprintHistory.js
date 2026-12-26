@@ -8,6 +8,7 @@ export default function SprintHistory() {
   const [projects, setProjects] = useState([]);
   const [selectedProject, setSelectedProject] = useState("");
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
 
   useEffect(() => { fetchData(); }, []);
 
@@ -20,7 +21,7 @@ export default function SprintHistory() {
       setProjects(Array.isArray(projectsRes.data) ? projectsRes.data : projectsRes.data?.results || []);
       setSprints(sprintsRes.data?.results || sprintsRes.data || []);
     } catch (error) {
-      console.error("Failed to fetch data:", error);
+      setError("Sprint history could not be loaded.");
     } finally {
       setLoading(false);
     }
@@ -29,8 +30,8 @@ export default function SprintHistory() {
   const filtered = selectedProject
     ? sprints.filter((s) => String(s.project_id) === String(selectedProject))
     : sprints;
-  const totalCompleted = sprints.reduce((sum, s) => sum + (s.completed || 0), 0);
-  const totalBlocked = sprints.reduce((sum, s) => sum + (s.blocked || 0), 0);
+  const totalCompleted = filtered.reduce((sum, s) => sum + (s.completed || 0), 0);
+  const totalBlocked = filtered.reduce((sum, s) => sum + (s.blocked || 0), 0);
 
   return (
     <div className="sh">
@@ -57,13 +58,15 @@ export default function SprintHistory() {
       </div>
 
       <div className="sh-stats">
-        <span className="sh-stat"><b>{sprints.length}</b><span>Sprints</span></span>
+        <span className="sh-stat"><b>{filtered.length}</b><span>Sprints</span></span>
         <span className="sh-stat"><b>{totalCompleted}</b><span>Completed</span></span>
         <span className="sh-stat"><b>{totalBlocked}</b><span>Blocked</span></span>
       </div>
 
       {loading ? (
         <div className="sh-skel">{[0, 1, 2, 3].map((i) => <div key={i} className="sh-skel-card" />)}</div>
+      ) : error ? (
+        <div className="sh-empty" role="alert">{error}</div>
       ) : filtered.length === 0 ? (
         <div className="sh-empty">No completed sprints yet. History fills in as cycles wrap.</div>
       ) : (
@@ -71,7 +74,7 @@ export default function SprintHistory() {
           {filtered.map((sprint) => {
             const completed = sprint.completed || 0;
             const blocked = sprint.blocked || 0;
-            const total = completed + blocked;
+            const total = sprint.total || 0;
             const completion = total > 0 ? Math.round((completed / total) * 100) : 0;
             return (
               <article key={sprint.id} className="sh-card">
@@ -79,7 +82,7 @@ export default function SprintHistory() {
                   <div style={{ minWidth: 0 }}>
                     <div className="sh-card-name">{sprint.name}</div>
                     <div className="sh-card-meta">
-                      {sprint.project_name}{sprint.start_date ? ` · ${sprint.start_date} – ${sprint.end_date}` : ""}
+                      {sprint.project_name || "Workspace sprint"}{sprint.start_date ? ` · ${sprint.start_date} – ${sprint.end_date}` : ""}
                     </div>
                   </div>
                   <Link to={`/sprints/${sprint.id}`} className="sh-view">View</Link>

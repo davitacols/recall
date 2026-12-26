@@ -1,46 +1,46 @@
 /* Knoledgr / Edition
-   Paper, ink and forest. Shared tokens serve the app, public pages and dialogs.
+   Paper and ink. Shared tokens serve the app, public pages and dialogs.
    Component selectors are scoped so lazy route styles cannot change the shell. */
 :root, [data-theme="light"] {
   --font-primary: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-display: 'DM Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-editorial: 'Instrument Serif', Georgia, serif;
-  --n0: #fffefa; --n10: #faf9f5; --n20: #f5f4ee; --n30: #eeeee5;
-  --n40: #dedfd3; --n50: #c8cbbb; --n60: #b5b9a8; --n70: #939c88;
-  --n80: #7b8573; --n90: #697362; --n100: #606c5d; --n200: #576351;
-  --n300: #46523f; --n400: #394735; --n500: #2e3b2b; --n600: #233322;
-  --n700: #1c2b1d; --n800: #1a281f; --n900: #132019;
-  --b50: #e8efdf; --b75: #d4e3c7; --b100: #b5cfaa; --b200: #7da676;
-  --b300: #53875e; --b400: #315d42; --b500: #244b33;
+  --n0: #ffffff; --n10: #fafafa; --n20: #f5f5f5; --n30: #ededed;
+  --n40: #dcdcdc; --n50: #c9c9c9; --n60: #b6b6b6; --n70: #969696;
+  --n80: #818181; --n90: #717171; --n100: #636363; --n200: #595959;
+  --n300: #494949; --n400: #3b3b3b; --n500: #303030; --n600: #262626;
+  --n700: #202020; --n800: #171717; --n900: #111111;
+  --b50: #ebebeb; --b75: #dedede; --b100: #cdcdcd; --b200: #a6a6a6;
+  --b300: #686868; --b400: #292929; --b500: #151515;
   --g50: #e7f0e5; --g400: #34704a; --g500: #245636;
   --r50: #fbece6; --r400: #ad4536; --r500: #92382c;
   --y50: #faf0d8; --y400: #946b19; --y500: #795316;
   --p50: #efebf5; --p400: #77608b; --p500: #5c4670;
   --t50: #e6efef; --t400: #347176; --t500: #28595e;
-  --app-bg: #f5f4ee; --app-surface: #fffefa; --app-surface-alt: #f0f1e8;
-  --app-surface-sunken: #eeeee5; --app-surface-overlay: #fffefa;
-  --app-text: #1a281f; --app-text-subtle: #465248; --app-muted: #667064;
-  --app-text-disabled: #7b8478; --app-border: #dedfd3; --app-border-subtle: #e9eadf;
-  --app-border-strong: #bfc5b6; --app-accent: #315d42; --app-accent-soft: #e8efdf;
-  --app-link: #315d42; --app-link-hover: #183c28; --app-button-text: #ffffff;
-  --app-selected: #e1ead8; --app-track: #e3e6da;
-  --app-gradient-primary: linear-gradient(120deg, #315d42, #244b33);
-  --app-gradient-accent: linear-gradient(120deg, #e8efdf, #f5f4ee);
-  --ui-shadow-sm: 0 2px 4px #18281d05;
-  --ui-shadow-md: 0 8px 24px -12px #18281d26;
-  --ui-shadow-lg: 0 20px 60px -20px #18281d38;
+  --app-bg: #f5f5f5; --app-surface: #ffffff; --app-surface-alt: #f0f0f0;
+  --app-surface-sunken: #ededed; --app-surface-overlay: #ffffff;
+  --app-text: #171717; --app-text-subtle: #494949; --app-muted: #606060;
+  --app-text-disabled: #777777; --app-border: #dcdcdc; --app-border-subtle: #e8e8e8;
+  --app-border-strong: #bdbdbd; --app-accent: #292929; --app-accent-soft: #ebebeb;
+  --app-link: #292929; --app-link-hover: #111111; --app-button-text: #ffffff;
+  --app-selected: #e5e5e5; --app-track: #e0e0e0;
+  --app-gradient-primary: linear-gradient(120deg, #292929, #151515);
+  --app-gradient-accent: linear-gradient(120deg, #ebebeb, #f5f5f5);
+  --ui-shadow-sm: 0 2px 4px #17171705;
+  --ui-shadow-md: 0 8px 24px -12px #17171726;
+  --ui-shadow-lg: 0 20px 60px -20px #17171738;
   --ui-radius-xs: 5px; --ui-radius-sm: 8px; --ui-radius-md: 12px;
   --ui-radius-lg: 16px; --ui-radius-xl: 20px;
   --page-x: clamp(20px, 3vw, 44px);
-  --edition-forest: #203e2d; --edition-paper: #f5f4ee; --edition-lime: #dae8b0;
-  --btn-primary: #315d42; --btn-primary-hover: #254b35; --btn-primary-active: #193925;
-  --btn-primary-ink: #fff; --btn-primary-line: #285139;
+  --edition-forest: #242424; --edition-paper: #f5f5f5; --edition-lime: #dcdcdc;
+  --btn-primary: #292929; --btn-primary-hover: #1c1c1c; --btn-primary-active: #111111;
+  --btn-primary-ink: #fff; --btn-primary-line: #242424;
   --btn-danger: #a13129; --btn-danger-hover: #86241f; --btn-danger-active: #6f1e19; --btn-danger-ink: #fff;
-  --btn-raised: 0 1px 2px #18281d18, inset 0 1px #ffffff1f;
-  --btn-focus: #315d42;
-  --sprint-feature: linear-gradient(145deg, #244534, #18372b);
-  --sprint-feature-ink: #f7f7ed; --sprint-feature-muted: #e1ebda; --sprint-feature-accent: #d1e4b6;
-  --sprint-feature-link: #f2ffda; --sprint-feature-progress: #c7df96; --sprint-feature-track: #416151;
+  --btn-raised: 0 1px 2px #17171718, inset 0 1px #ffffff1f;
+  --btn-focus: #292929;
+  --sprint-feature: linear-gradient(145deg, #303030, #1b1b1b);
+  --sprint-feature-ink: #f7f7f7; --sprint-feature-muted: #e4e4e4; --sprint-feature-accent: #dedede;
+  --sprint-feature-link: #f5f5f5; --sprint-feature-progress: #d0d0d0; --sprint-feature-track: #515151;
 }
 [data-theme="dark"], .dark {
   color-scheme: dark;
@@ -262,7 +262,7 @@ h3 { font-size: 20px; font-weight: 550; letter-spacing: -.025em; line-height: 1.
 .workspace-shell .nav-group-name { font-size: 10px; font-weight: 500; letter-spacing: .1em; }
 .workspace-shell .nav-item { min-height: 39px; border-radius: 7px; font-size: 13px; font-weight: 450; gap: 11px; }
 .workspace-shell .nav-item-icon { width: 18px; height: 18px; }
-.workspace-shell .nav-item.is-active { background: var(--app-surface); color: var(--app-accent); box-shadow: 0 1px 3px #18281d09; font-weight: 650; }
+.workspace-shell .nav-item.is-active { background: var(--app-surface); color: var(--app-accent); box-shadow: 0 1px 3px #17171709; font-weight: 650; }
 .workspace-shell .nav-item.is-active::before { background: var(--app-accent); height: 16px; width: 3px; border-radius: 2px; }
 .workspace-shell .nav-memory { margin: 14px; padding: 16px; border: 1px solid var(--app-border); border-radius: 12px; background: var(--app-surface); }
 .workspace-shell .nav-memory-label { font-size: 11px; }
@@ -421,11 +421,11 @@ h3 { font-size: 20px; font-weight: 550; letter-spacing: -.025em; line-height: 1.
 .lg .lg-link, .lg .lg-terms, .lg .lg-check { font-size: 12px; }
 .auth-shell.auth-shell { --ink: var(--app-text); --ink-soft: var(--app-text-subtle); --muted: var(--app-muted); --line: var(--app-border); --line-strong: var(--app-border-strong); --surface: var(--app-bg); --surface-soft: var(--app-surface-alt); --surface-tint: var(--app-selected); --brand: var(--app-accent); --brand-deep: var(--app-link-hover); --brand-tint: var(--app-accent-soft); font-family: var(--font-primary); }
 .auth-shell .auth-title { font-family: var(--font-editorial); font-weight: 400; font-size: 44px; }
-.auth-shell .auth-side { background: #203e2d; }
+.auth-shell .auth-side { background: var(--edition-forest); }
 .auth-shell .auth-side::before { display: none; }
 .auth-shell .auth-side-head h2 { font-family: var(--font-editorial); font-weight: 400; font-size: 48px; }
-.auth-shell .auth-side-eyebrow, .auth-shell .auth-mock-prompt svg { color: #dae8b0; }
-.auth-shell .auth-mock-chips span { background: #3a573e; color: #dae8b0; }
+.auth-shell .auth-side-eyebrow, .auth-shell .auth-mock-prompt svg { color: var(--edition-lime); }
+.auth-shell .auth-mock-chips span { background: #3b3b3b; color: var(--edition-lime); }
 [data-theme="dark"] .lg.lg {
   --public-ink: var(--app-text);
   --lg-bg: var(--app-bg); --lg-surface: var(--app-surface); --lg-surface-alt: var(--app-surface-alt);
@@ -451,9 +451,9 @@ h3 { font-size: 20px; font-weight: 550; letter-spacing: -.025em; line-height: 1.
 [data-theme="dark"] .auth-shell .auth-mock-chips span { background: var(--app-selected); color: var(--app-text); }
 
 /* Policies and feedback use the paper palette. */
-.feedback-page.feedback-page { background: #f5f4ee; color: #1a281f; }
-.feedback-page .feedback-btn-primary { background: #315d42; color: #fffefa; border-color: #315d42; box-shadow: none; }
-.feedback-page :is(.feedback-hero-panel, .feedback-form-card, .feedback-note-card, .feedback-cta-panel) { background: #fffefa; border: 1px solid #d7dccd; border-radius: 14px; box-shadow: none; }
+.feedback-page.feedback-page { background: var(--app-bg); color: var(--app-text); }
+.feedback-page .feedback-btn-primary { background: var(--btn-primary); color: var(--btn-primary-ink); border-color: var(--btn-primary-line); box-shadow: none; }
+.feedback-page :is(.feedback-hero-panel, .feedback-form-card, .feedback-note-card, .feedback-cta-panel) { background: var(--app-surface); border: 1px solid var(--app-border); border-radius: 14px; box-shadow: none; }
 .policy-page .policy-title { font-family: var(--font-editorial); font-size: clamp(42px, 5vw, 68px); font-weight: 400; }
 .policy-page .policy-grid { display: grid; grid-template-columns: 230px minmax(0, 1fr); gap: 32px; align-items: start; }
 

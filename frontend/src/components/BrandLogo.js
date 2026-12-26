@@ -3,8 +3,8 @@ import Wordmark from "./Wordmark";
 
 const tones = {
   neutral: "var(--public-ink, #171717)",
-  warm: "#1a281f",
-  blue: "#1a281f",
+  warm: "var(--app-text, #171717)",
+  blue: "var(--app-text, #171717)",
   blueLight: "#f8fafc",
   dark: "var(--app-text)",
   light: "#f7f2e8",

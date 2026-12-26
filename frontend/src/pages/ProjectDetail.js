@@ -365,11 +365,11 @@ export default function ProjectDetail() {
               <input value={sprintForm.name} onChange={(e) => setSprintForm({ ...sprintForm, name: e.target.value })} className="atlas-input" required autoFocus />
             </Field>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              <Field label="Start date">
-                <input type="date" value={sprintForm.start_date} onChange={(e) => setSprintForm({ ...sprintForm, start_date: e.target.value })} className="atlas-input" />
+              <Field label="Start date" htmlFor="projectdetail-field-10">
+                <input id="projectdetail-field-10" type="date" required value={sprintForm.start_date} onChange={(e) => setSprintForm({ ...sprintForm, start_date: e.target.value })} className="atlas-input" />
               </Field>
-              <Field label="End date">
-                <input type="date" value={sprintForm.end_date} onChange={(e) => setSprintForm({ ...sprintForm, end_date: e.target.value })} className="atlas-input" />
+              <Field label="End date" htmlFor="projectdetail-field-11">
+                <input id="projectdetail-field-11" type="date" required min={sprintForm.start_date || undefined} value={sprintForm.end_date} onChange={(e) => setSprintForm({ ...sprintForm, end_date: e.target.value })} className="atlas-input" />
               </Field>
             </div>
             <Field label="Goal">

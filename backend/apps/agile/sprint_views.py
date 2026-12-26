@@ -2,38 +2,47 @@ from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework import status
+from django.db.models import Count, Q
 from django.shortcuts import get_object_or_404
-from .models import Sprint, Issue
-from datetime import datetime
+from .models import Sprint, Issue, Project
+from .sprint_workflow import create_sprint, update_sprint, delete_sprint
 
 @api_view(['GET', 'POST'])
 @permission_classes([IsAuthenticated])
 def sprints_list(request):
     if request.method == 'GET':
-        sprints = Sprint.objects.filter(organization=request.user.organization).order_by('-start_date')
+        sprints = Sprint.objects.filter(organization=request.user.organization).select_related('project').annotate(
+            done_issues=Count('issues', filter=Q(issues__status='done'), distinct=True),
+            open_blockers=Count('blockers', filter=Q(blockers__status__in=('active', 'escalated')), distinct=True),
+        ).order_by('-start_date', '-id')
         data = [{
             'id': s.id,
             'name': s.name,
             'goal': s.goal,
             'start_date': s.start_date,
             'end_date': s.end_date,
-            'status': s.status,
+            'status': 'planning' if s.status == 'planned' else s.status,
+            'project_id': s.project_id,
+            'project_name': s.project.name if s.project_id else None,
+            'completed_count': s.done_issues,
+            'blocked_count': s.open_blockers,
+            'decisions_made': s.decisions_made,
             'created_at': s.created_at
         } for s in sprints]
         return Response(data)
     
     elif request.method == 'POST':
-        sprint = Sprint.objects.create(
-            organization=request.user.organization,
-            name=request.data['name'],
-            goal=request.data.get('goal', ''),
-            start_date=request.data['start_date'],
-            end_date=request.data['end_date'],
-            status='planned'
-        )
+        project_id = request.data.get('project_id')
+        if not project_id:
+            return Response({'error': 'Choose a project for the sprint.'}, status=400)
+        try:
+            project = get_object_or_404(Project, pk=project_id, organization=request.user.organization)
+        except (ValueError, TypeError):
+            return Response({'error': 'Choose a valid project.'}, status=400)
+        sprint = create_sprint(request.user, project, request.data)
         return Response({'id': sprint.id}, status=status.HTTP_201_CREATED)
 
-@api_view(['GET', 'PUT', 'DELETE'])
+@api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
 @permission_classes([IsAuthenticated])
 def sprint_detail(request, pk):
     sprint = get_object_or_404(Sprint, pk=pk, organization=request.user.organization)
@@ -57,17 +66,12 @@ def sprint_detail(request, pk):
             } for i in issues]
         })
     
-    elif request.method == 'PUT':
-        sprint.name = request.data.get('name', sprint.name)
-        sprint.goal = request.data.get('goal', sprint.goal)
-        sprint.start_date = request.data.get('start_date', sprint.start_date)
-        sprint.end_date = request.data.get('end_date', sprint.end_date)
-        sprint.status = request.data.get('status', sprint.status)
-        sprint.save()
+    elif request.method in ('PUT', 'PATCH'):
+        update_sprint(request.user, sprint, request.data)
         return Response({'message': 'Sprint updated'})
     
     elif request.method == 'DELETE':
-        sprint.delete()
+        delete_sprint(request.user, sprint)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 @api_view(['GET'])

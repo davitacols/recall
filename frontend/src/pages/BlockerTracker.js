@@ -60,7 +60,7 @@ function Blockers() {
     try {
       const [blockersRes, sprintsRes] = await Promise.all([
         api.get("/api/agile/blockers/"),
-        api.get("/api/agile/sprint-history/"),
+        api.get("/api/agile/sprints/"),
       ]);
       setBlockers(Array.isArray(blockersRes.data) ? blockersRes.data : []);
       setSprints(Array.isArray(sprintsRes.data) ? sprintsRes.data : []);

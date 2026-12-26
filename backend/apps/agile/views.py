@@ -1,3 +1,4 @@
+from .issue_workflow import check_transition
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -1057,54 +1058,9 @@ def validate_transition(request, issue_id):
     if not new_status:
         return Response({'error': 'status required'}, status=400)
     
-    transitions = WorkflowTransition.objects.filter(
-        organization=org,
-        from_status=issue.status,
-        to_status=new_status
-    ).filter(Q(issue_type=issue.issue_type) | Q(issue_type=''))
-    
-    if not transitions.exists():
-        has_rules_for_from_status = WorkflowTransition.objects.filter(
-            organization=org,
-            from_status=issue.status
-        ).filter(Q(issue_type=issue.issue_type) | Q(issue_type='')).exists()
-
-        default_transitions = {
-            'backlog': {'todo'},
-            'todo': {'in_progress', 'done', 'backlog'},
-            'in_progress': {'in_review', 'testing', 'done', 'todo'},
-            'in_review': {'testing', 'done', 'in_progress'},
-            'testing': {'done', 'in_progress'},
-            'done': {'in_progress'},
-        }
-
-        allowed_by_default = new_status in default_transitions.get(issue.status, set())
-        if has_rules_for_from_status or not allowed_by_default:
-            return Response({
-                'valid': False,
-                'message': f'Cannot transition from {issue.status} to {new_status}'
-            })
-        return Response({'valid': True})
-    
-    transition = transitions.first()
-    errors = []
-    
-    if transition.requires_assignee and not issue.assignee:
-        errors.append('Issue must be assigned')
-    
-    if transition.requires_story_points and not issue.story_points:
-        errors.append('Issue must have story points')
-    
-    transition_comment = (request.data.get('transition_comment') or request.data.get('comment') or '').strip()
-    if transition.requires_comment and not transition_comment:
-        errors.append('Transition comment is required')
-    
+    _, errors = check_transition(issue, new_status, request.data)
     if errors:
-        return Response({
-            'valid': False,
-            'errors': errors
-        })
-    
+        return Response({'valid': False, 'message': errors[0], 'errors': errors})
     return Response({'valid': True})
 
 

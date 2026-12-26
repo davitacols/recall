@@ -1,9 +1,7 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import React, { useEffect, useRef, useState } from "react";
+import { Link, useParams } from "react-router-dom";
 import {
-  ArrowLeftIcon,
   BoltIcon,
-  CheckIcon,
   ChevronDownIcon,
   EyeIcon,
   LinkIcon,
@@ -12,18 +10,19 @@ import {
   PlusIcon,
   ShareIcon,
   TrashIcon,
-  XMarkIcon,
 } from "@heroicons/react/24/outline";
 import api from "../services/api";
 import {
   Avatar,
-  Breadcrumb,
   Button,
   Field,
   IconButton,
   Lozenge,
   SectionMessage,
 } from "../components/atlas";
+import { WorkDialog, WorkHeader } from "../components/ProjectWorkspace";
+import RichText from "../components/RichText";
+import "../styles/recordPages.css";
 import { useAgentContextHint, useAgentDock } from "../components/AgentDock";
 
 const STATUS_OPTIONS = [
@@ -43,7 +42,6 @@ function formatLabel(value) {
 
 export default function IssueDetailPage() {
   const { issueId } = useParams();
-  const navigate = useNavigate();
   const agentDock = useAgentDock();
   const [issue, setIssue] = useState(null);
   // Hook must be called unconditionally — pass null until the issue loads.
@@ -57,9 +55,15 @@ export default function IssueDetailPage() {
         }
       : null
   );
+  const [copyStatus, setCopyStatus] = useState("");
+  const [watching, setWatching] = useState(false);
   const [loading, setLoading] = useState(true);
   const [teamMembers, setTeamMembers] = useState([]);
   const [sprints, setSprints] = useState([]);
+  const [projectIssues, setProjectIssues] = useState(null);
+  const [transitionDraft, setTransitionDraft] = useState(null);
+  const [savingTransition, setSavingTransition] = useState(false);
+  const [savingParent, setSavingParent] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState("");
   const [editingDescription, setEditingDescription] = useState(false);
@@ -79,6 +83,8 @@ export default function IssueDetailPage() {
   const [linking, setLinking] = useState(false);
 
   useEffect(() => {
+    setLoading(true);
+    setCopyStatus("");
     fetchIssue();
     fetchAttachments();
     api.get("/api/auth/team/")
@@ -87,15 +93,20 @@ export default function IssueDetailPage() {
   }, [issueId]);
 
   useEffect(() => {
-    if (issue?.project_id) {
-      api.get(`/api/agile/projects/${issue.project_id}/sprints/`)
-        .then((r) => setSprints(Array.isArray(r.data) ? r.data : r.data?.results || []))
-        .catch(() => {});
-    }
+    if (!issue?.project_id) return;
+    const controller = new AbortController();
+    const path = `/api/agile/projects/${issue.project_id}`;
+    setProjectIssues(null);
+    api.get(`${path}/sprints/`, { signal: controller.signal })
+      .then((r) => setSprints(Array.isArray(r.data) ? r.data : r.data?.results || []))
+      .catch(() => {});
+    api.get(`${path}/issues/`, { signal: controller.signal })
+      .then((r) => setProjectIssues(Array.isArray(r.data) ? r.data : r.data?.results || []))
+      .catch(() => {});
+    return () => controller.abort();
   }, [issue?.project_id]);
 
   const fetchIssue = async () => {
-    setLoading(true);
     setError("");
     try {
       const { data } = await api.get(`/api/agile/issues/${issueId}/`);
@@ -110,12 +121,66 @@ export default function IssueDetailPage() {
   };
 
   const patch = async (payload) => {
+    setError("");
     try {
       await api.put(`/api/agile/issues/${issueId}/`, payload);
       await fetchIssue();
       setOpenSelect(null);
+      return true;
     } catch (err) {
-      setError(err?.response?.data?.detail || err?.message || "Update failed");
+      setError(err.response?.data?.errors?.join(" ") || err.response?.data?.error || err.response?.data?.detail || "Update failed");
+      return false;
+    }
+  };
+
+  const changeParent = async (event) => {
+    const id = event.target.value;
+    setSavingParent(true);
+    await patch({ parent_issue_id: id ? Number(id) : null });
+    setSavingParent(false);
+  };
+
+  const changeStatus = (option) => {
+    const rule = issue.allowed_transitions?.find((item) => item.status === option.value);
+    if (rule?.requires_comment) {
+      setError("");
+      setOpenSelect(null);
+      setTransitionDraft({ status: option.value, comment: "" });
+    } else {
+      patch({ status: option.value });
+    }
+  };
+
+  const submitTransition = async (event) => {
+    event.preventDefault();
+    if (savingTransition || !transitionDraft.comment.trim()) return;
+    setSavingTransition(true);
+    if (await patch({ status: transitionDraft.status, transition_comment: transitionDraft.comment.trim() })) {
+      setTransitionDraft(null);
+    }
+    setSavingTransition(false);
+  };
+
+  const toggleWatch = async () => {
+    setWatching(true);
+    setError("");
+    try {
+      const path = `/api/agile/issues/${issueId}`;
+      const { data } = await (issue.is_watching ? api.delete(`${path}/unwatch/`) : api.post(`${path}/watch/`));
+      setIssue((current) => ({ ...current, is_watching: data.watching }));
+    } catch (err) {
+      setError(err.response?.data?.error || "Could not update your watch preference.");
+    } finally {
+      setWatching(false);
+    }
+  };
+
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(new URL(`/issues/${issueId}`, window.location.origin).href);
+      setCopyStatus("Link copied");
+    } catch {
+      setCopyStatus("Could not copy the link.");
     }
   };
 
@@ -191,8 +256,7 @@ export default function IssueDetailPage() {
         title: childForm.title.trim(),
         issue_type: childForm.issue_type || "subtask",
         priority: "medium",
-        parent_issue: Number(issueId),
-        parent_issue_id: Number(issueId),
+        parent_issue_id: issue.id,
       });
       setShowCreateChild(false);
       setChildForm({ title: "", issue_type: "subtask" });
@@ -269,78 +333,57 @@ export default function IssueDetailPage() {
   }
 
   const assigneeName = issue.assignee_name || issue.assignee || "Unassigned";
+  const statuses = issue.allowed_transitions
+    ? STATUS_OPTIONS.filter((opt) => issue.allowed_transitions.some((rule) => rule.status === opt.value))
+    : STATUS_OPTIONS;
+  const blockers = issue.blockers || [];
+  const hasBlocker = blockers.some((blocker) => blocker.status !== "resolved");
+  const deliveryPath = `/projects/${issue.project_id}/delivery`;
 
   return (
-    <div style={{ padding: "24px 32px 32px" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}>
-        <IconButton icon={<ArrowLeftIcon style={{ width: 16, height: 16 }} />} label="Back" onClick={() => navigate(-1)} />
-        <Breadcrumb
-          items={[
-            { label: "Projects", to: "/projects" },
-            { label: issue.project_name || issue.project_slug || "Project" },
-            { label: issue.key || `#${issue.id}` },
-          ]}
-        />
-      </div>
+    <div className="pw-page">
+      <WorkHeader
+        title={issue.title || "Untitled issue"}
+        breadcrumb={[
+          { label: "Projects", to: "/projects" },
+          { label: issue.project_name || issue.project_slug || "Project", to: issue.project_id ? `/projects/${issue.project_id}?tab=issues` : undefined },
+        ]}
+        meta={<>
+          <span className="pw-key">{issue.key || `#${issue.id}`}</span>
+          <Lozenge status={issue.status}>{formatLabel(issue.status)}</Lozenge>
+          {hasBlocker && <Lozenge variant="removed">Blocked</Lozenge>}
+          <span>{formatLabel(issue.priority)} priority</span>
+        </>}
+        actions={<>
+          <Button appearance="subtle" onClick={() => setEditingTitle(true)} iconBefore={<PencilIcon width={15} />}>Edit title</Button>
+          <Button appearance="subtle" iconBefore={<BoltIcon width={15} />} onClick={() => agentDock.open()}>Ask Agent</Button>
+          <Button appearance="default" iconBefore={<EyeIcon width={15} />} isDisabled={watching}
+            aria-pressed={Boolean(issue.is_watching)} onClick={toggleWatch}>{issue.is_watching ? "Unwatch" : "Watch"}</Button>
+          <Button appearance="default" iconBefore={<ShareIcon width={15} />} onClick={copyLink}>Copy link</Button>
+          <a className="atlas-btn atlas-btn--default pw-issue-details-link" href="#issue-properties">Details</a>
+        </>}
+      />
+      {copyStatus && <p role="status" className="pw-empty">{copyStatus}</p>}
+      {error && !showCreateChild && !showLinkIssue && !editingTitle && !transitionDraft && <SectionMessage tone="error" style={{ marginTop: 12 }}>{error}</SectionMessage>}
 
-      <div style={pageActionsRow}>
-        <span style={{ flex: 1 }} />
-        <Button
-          appearance="subtle"
-          iconBefore={<BoltIcon style={{ width: 14, height: 14 }} />}
-          onClick={() => agentDock.open()}
-          title="Ask the agent about this issue (⌘J)"
-        >
-          Ask Agent
-        </Button>
-        <Button appearance="subtle" iconBefore={<EyeIcon style={{ width: 14, height: 14 }} />}>Watch</Button>
-        <Button appearance="subtle" iconBefore={<ShareIcon style={{ width: 14, height: 14 }} />}>Share</Button>
-      </div>
+      {editingTitle && (
+        <WorkDialog title="Edit issue title" onClose={() => { setEditingTitle(false); setTitleDraft(issue.title || ""); }}>
+          <form className="pw-form" onSubmit={async (event) => {
+            event.preventDefault();
+            if (titleDraft.trim() && await patch({ title: titleDraft.trim() })) setEditingTitle(false);
+          }}>
+            {error && <SectionMessage tone="error">{error}</SectionMessage>}
+            <Field label="Title" isRequired htmlFor="issuedetail-field-1">
+              <input id="issuedetail-field-1" className="atlas-input" value={titleDraft} onChange={(event) => setTitleDraft(event.target.value)} required />
+            </Field>
+            <div className="pw-form-footer"><Button appearance="primary" type="submit" isDisabled={!titleDraft.trim()}>Save title</Button></div>
+          </form>
+        </WorkDialog>
+      )}
 
-      {error ? <SectionMessage tone="error" style={{ marginBottom: 16 }}>{error}</SectionMessage> : null}
-
-      <div style={pageGrid}>
-        <section style={mainCard}>
-          <div style={issueMetaRow}>
-            <span style={issueKeyChip}>{issue.key || `#${issue.id}`}</span>
-            <Lozenge status={issue.status} />
-            <span style={issueTypeMeta}>{formatLabel(issue.priority)} priority</span>
-          </div>
-          {editingTitle ? (
-            <div style={{ display: "flex", gap: 8 }}>
-              <input
-                autoFocus
-                value={titleDraft}
-                onChange={(e) => setTitleDraft(e.target.value)}
-                className="atlas-input"
-                style={{ fontSize: 24, height: 44 }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") { patch({ title: titleDraft }); setEditingTitle(false); }
-                  if (e.key === "Escape") setEditingTitle(false);
-                }}
-              />
-              <Button appearance="primary" onClick={() => { patch({ title: titleDraft }); setEditingTitle(false); }}>
-                <CheckIcon style={{ width: 14, height: 14 }} />
-              </Button>
-            </div>
-          ) : (
-            <h1
-              onClick={() => setEditingTitle(true)}
-              style={{
-                margin: 0,
-                fontSize: 26,
-                fontWeight: 640,
-                lineHeight: 1.2,
-                color: "var(--app-text)",
-                letterSpacing: "-0.025em",
-                cursor: "text",
-              }}
-            >
-              {issue.title}
-            </h1>
-          )}
-
-          <div style={{ display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap" }}>
+      <div className="pw-split" style={{ marginTop: 14 }}>
+        <section className="pw-panel pw-panel-pad" aria-label="Issue content">
+          <div className="pw-actions">
             <input
               ref={fileInputRef}
               type="file"
@@ -360,7 +403,7 @@ export default function IssueDetailPage() {
               appearance="default"
               size="sm"
               iconBefore={<PlusIcon style={{ width: 14, height: 14 }} />}
-              onClick={() => setShowCreateChild(true)}
+              onClick={() => { setError(""); setShowCreateChild(true); }}
             >
               Add a child issue
             </Button>
@@ -368,7 +411,7 @@ export default function IssueDetailPage() {
               appearance="default"
               size="sm"
               iconBefore={<LinkIcon style={{ width: 14, height: 14 }} />}
-              onClick={() => setShowLinkIssue(true)}
+              onClick={() => { setError(""); setShowLinkIssue(true); }}
             >
               Link issue
             </Button>
@@ -385,19 +428,20 @@ export default function IssueDetailPage() {
                   autoFocus
                 />
                 <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
-                  <Button appearance="primary" onClick={() => { patch({ description: descDraft }); setEditingDescription(false); }}>Save</Button>
+                  <Button appearance="primary" onClick={async () => { if (await patch({ description: descDraft })) setEditingDescription(false); }}>Save</Button>
                   <Button appearance="subtle" onClick={() => { setDescDraft(issue.description || ""); setEditingDescription(false); }}>Cancel</Button>
                 </div>
               </>
             ) : issue.description ? (
               <div
-                onClick={() => setEditingDescription(true)}
+                onClick={(event) => { if (!event.target.closest("a")) setEditingDescription(true); }}
                 role="button"
                 tabIndex={0}
-                onKeyDown={(e) => { if (e.key === "Enter") setEditingDescription(true); }}
+                onKeyDown={(e) => { if (e.target === e.currentTarget && ["Enter", " "].includes(e.key)) { e.preventDefault(); setEditingDescription(true); } }}
+                className="pw-issue-description"
                 style={descriptionFilledStyle}
               >
-                {issue.description}
+                <RichText record content={issue.description} />
               </div>
             ) : (
               <button
@@ -467,24 +511,35 @@ export default function IssueDetailPage() {
             </FieldBlock>
           ) : null}
 
-          <FieldBlock label="Activity">
-            <div className="atlas-tab-row" style={{ marginBottom: 12 }}>
-              <button className="atlas-tab atlas-tab--active" role="tab" aria-controls="tab-comments">Comments</button>
-              <button className="atlas-tab" role="tab" aria-controls="tab-history">History</button>
-              <button className="atlas-tab" role="tab" aria-controls="tab-worklog">Worklog</button>
-            </div>
+          {issue.project_id && (
+            <FieldBlock label="Blockers">
+              {blockers.length > 0 && <ul style={subtaskList}>
+                {blockers.map((blocker) => (
+                  <li key={blocker.id} style={subtaskRow}>
+                    <span>{blocker.title}{blocker.resolution_notes ? ` · ${blocker.resolution_notes}` : ""}</span>
+                    <Lozenge variant={blocker.status === "resolved" ? "success" : "removed"}>{formatLabel(blocker.status)}</Lozenge>
+                  </li>
+                ))}
+              </ul>}
+              <Link to={deliveryPath} state={{ blockedIssue: { id: issue.id, title: `${issue.key} · ${issue.title}` } }}>Report blocker</Link>
+              {blockers.length > 0 && <> · <Link to={deliveryPath}>Manage blockers</Link></>}
+            </FieldBlock>
+          )}
+
+          <FieldBlock label={`Comments (${(issue.comments || []).length})`}>
             <form onSubmit={submitComment} style={{ marginBottom: 16 }}>
               <textarea
                 value={comment}
                 onChange={(e) => setComment(e.target.value)}
+                aria-label="Add a comment"
                 placeholder="Add a comment…"
                 className="atlas-input"
                 rows={3}
               />
-              <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
+              <div className="pw-form-footer">
                 <Button type="button" appearance="subtle" onClick={() => setComment("")}>Cancel</Button>
                 <Button appearance="primary" type="submit" isDisabled={submitting || !comment.trim()}>
-                  {submitting ? "Saving…" : "Save"}
+                  {submitting ? "Posting…" : "Post comment"}
                 </Button>
               </div>
             </form>
@@ -492,14 +547,14 @@ export default function IssueDetailPage() {
               {(issue.comments || []).map((c) => (
                 <div key={c.id} style={commentItemStyle}>
                   <Avatar name={c.author_name || c.author || "User"} size="sm" />
-                  <div style={{ flex: 1 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 13 }}>
                       <strong>{c.author_name || c.author || "User"}</strong>
                       <span style={{ color: "var(--app-muted)", marginLeft: 8 }}>
                         {c.created_at ? new Date(c.created_at).toLocaleString() : ""}
                       </span>
                     </div>
-                    <p style={{ margin: "4px 0 0", fontSize: 14, color: "var(--app-text)" }}>{c.body}</p>
+                    <RichText record content={c.content ?? c.body ?? ""} />
                   </div>
                 </div>
               ))}
@@ -510,18 +565,20 @@ export default function IssueDetailPage() {
           </FieldBlock>
         </section>
 
-        <aside style={sidePanel}>
-          <h3 style={panelTitle}>Details</h3>
+        <aside className="pw-panel pw-panel-pad pw-issue-settings" id="issue-properties" aria-label="Issue details">
+          <div className="pw-section-head"><h2>Details</h2></div>
 
           <DetailRow label="Status">
             <SelectButton
+              label="Status"
               isOpen={openSelect === "status"}
               onToggle={() => setOpenSelect(openSelect === "status" ? null : "status")}
-              renderValue={() => <Lozenge status={issue.status} />}
+              renderValue={() => <Lozenge status={issue.status}>{formatLabel(issue.status)}</Lozenge>}
             >
-              {STATUS_OPTIONS.map((opt) => (
-                <SelectOption key={opt.value} onSelect={() => patch({ status: opt.value })}>
-                  <Lozenge status={opt.value} />
+              {statuses.length === 0 && <p style={{ padding: 8, margin: 0 }}>No available transitions</p>}
+              {statuses.map((opt) => (
+                <SelectOption key={opt.value} onSelect={() => changeStatus(opt)}>
+                  <Lozenge status={opt.value}>{opt.label}</Lozenge>
                 </SelectOption>
               ))}
             </SelectButton>
@@ -529,6 +586,7 @@ export default function IssueDetailPage() {
 
           <DetailRow label="Assignee">
             <SelectButton
+              label="Assignee"
               isOpen={openSelect === "assignee"}
               onToggle={() => setOpenSelect(openSelect === "assignee" ? null : "assignee")}
               renderValue={() => (
@@ -557,6 +615,7 @@ export default function IssueDetailPage() {
 
           <DetailRow label="Priority">
             <SelectButton
+              label="Priority"
               isOpen={openSelect === "priority"}
               onToggle={() => setOpenSelect(openSelect === "priority" ? null : "priority")}
               renderValue={() => <span style={{ fontSize: 13 }}>{formatLabel(issue.priority)}</span>}
@@ -580,6 +639,7 @@ export default function IssueDetailPage() {
 
           <DetailRow label="Sprint">
             <SelectButton
+              label="Sprint"
               isOpen={openSelect === "sprint"}
               onToggle={() => setOpenSelect(openSelect === "sprint" ? null : "sprint")}
               renderValue={() => <span style={{ fontSize: 13 }}>{issue.sprint_name || "None"}</span>}
@@ -593,10 +653,23 @@ export default function IssueDetailPage() {
             </SelectButton>
           </DetailRow>
 
+          <DetailRow label="Parent issue">
+            {issue.parent_issue && <Link to={`/issues/${issue.parent_issue.id}`}>{issue.parent_issue.key}</Link>}
+            <select aria-label="Parent issue" className="atlas-input" value={issue.parent_issue_id || ""}
+              disabled={!projectIssues || savingParent} onChange={changeParent}>
+              <option value="">No parent</option>
+              {!projectIssues && issue.parent_issue && <option value={issue.parent_issue.id}>{issue.parent_issue.key}</option>}
+              {projectIssues?.filter((candidate) => candidate.id !== issue.id).map((candidate) => (
+                <option key={candidate.id} value={candidate.id}>{candidate.key} · {candidate.title}</option>
+              ))}
+            </select>
+          </DetailRow>
+
           <DetailRow label="Story points">
             <input
               type="number"
-              defaultValue={issue.story_points || ""}
+              aria-label="Story points"
+              defaultValue={issue.story_points ?? ""}
               onBlur={(e) => {
                 const v = e.target.value === "" ? null : Number(e.target.value);
                 if (v !== issue.story_points) patch({ story_points: v });
@@ -609,6 +682,7 @@ export default function IssueDetailPage() {
           <DetailRow label="Due date">
             <input
               type="date"
+              aria-label="Due date"
               defaultValue={issue.due_date ? String(issue.due_date).slice(0, 10) : ""}
               onChange={(e) => patch({ due_date: e.target.value || null })}
               className="atlas-input"
@@ -623,11 +697,28 @@ export default function IssueDetailPage() {
         </aside>
       </div>
 
+      {transitionDraft && (
+        <WorkDialog busy={savingTransition} title={`Move to ${formatLabel(transitionDraft.status)}`} onClose={() => setTransitionDraft(null)}>
+          <form className="pw-form" onSubmit={submitTransition}>
+            {error && <SectionMessage tone="error">{error}</SectionMessage>}
+            <Field label="Transition comment" isRequired htmlFor="issue-transition-comment">
+              <textarea id="issue-transition-comment" className="atlas-input" rows={3} required
+                value={transitionDraft.comment} onChange={(e) => setTransitionDraft({ ...transitionDraft, comment: e.target.value })} />
+            </Field>
+            <div className="pw-form-footer">
+              <Button type="button" onClick={() => setTransitionDraft(null)}>Cancel</Button>
+              <Button appearance="primary" type="submit" isDisabled={savingTransition || !transitionDraft.comment.trim()}>Change status</Button>
+            </div>
+          </form>
+        </WorkDialog>
+      )}
+
       {showCreateChild ? (
-        <Modal title="Add a child issue" onClose={() => setShowCreateChild(false)}>
-          <form onSubmit={handleCreateChild} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <Field label="Title" isRequired>
-              <input
+        <WorkDialog busy={creatingChild} title="Add a child issue" onClose={() => setShowCreateChild(false)}>
+          <form onSubmit={handleCreateChild} className="pw-form">
+            {error && <SectionMessage tone="error">{error}</SectionMessage>}
+            <Field label="Title" isRequired htmlFor="issuedetail-field-2">
+              <input id="issuedetail-field-2"
                 value={childForm.title}
                 onChange={(e) => setChildForm({ ...childForm, title: e.target.value })}
                 className="atlas-input"
@@ -635,8 +726,8 @@ export default function IssueDetailPage() {
                 autoFocus
               />
             </Field>
-            <Field label="Type">
-              <select
+            <Field label="Type" htmlFor="issuedetail-field-3">
+              <select id="issuedetail-field-3"
                 value={childForm.issue_type}
                 onChange={(e) => setChildForm({ ...childForm, issue_type: e.target.value })}
                 className="atlas-input"
@@ -650,7 +741,7 @@ export default function IssueDetailPage() {
             <p style={{ margin: 0, fontSize: 12, color: "var(--app-muted)" }}>
               Will be created under <strong style={{ color: "var(--app-text)" }}>{issue.key || `#${issue.id}`}</strong>.
             </p>
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
+            <div className="pw-form-footer">
               <Button type="button" appearance="subtle" onClick={() => setShowCreateChild(false)}>
                 Cancel
               </Button>
@@ -663,18 +754,19 @@ export default function IssueDetailPage() {
               </Button>
             </div>
           </form>
-        </Modal>
+        </WorkDialog>
       ) : null}
 
       {showLinkIssue ? (
-        <Modal title="Link an issue or URL" onClose={() => setShowLinkIssue(false)}>
-          <form onSubmit={handleLinkIssue} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <WorkDialog busy={linking} title="Link an issue or URL" onClose={() => setShowLinkIssue(false)}>
+          <form onSubmit={handleLinkIssue} className="pw-form">
+            {error && <SectionMessage tone="error">{error}</SectionMessage>}
             <Field
               label="Issue key, ID, or URL"
               isRequired
               helpText="Example: RECL-42, 128, or https://…"
-            >
-              <input
+             htmlFor="issuedetail-field-4">
+              <input id="issuedetail-field-4"
                 value={linkInput}
                 onChange={(e) => setLinkInput(e.target.value)}
                 className="atlas-input"
@@ -683,7 +775,7 @@ export default function IssueDetailPage() {
                 required
               />
             </Field>
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
+            <div className="pw-form-footer">
               <Button type="button" appearance="subtle" onClick={() => setShowLinkIssue(false)}>
                 Cancel
               </Button>
@@ -692,31 +784,9 @@ export default function IssueDetailPage() {
               </Button>
             </div>
           </form>
-        </Modal>
+        </WorkDialog>
       ) : null}
     </div>
-  );
-}
-
-function Modal({ children, onClose, title, width = 480 }) {
-  useEffect(() => {
-    const onKey = (e) => {
-      if (e.key === "Escape") onClose?.();
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return (
-    <>
-      <div onClick={onClose} style={modalBackdrop} />
-      <div role="dialog" aria-modal="true" style={{ ...modalShell, width }}>
-        <div style={modalHeader}>
-          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: "var(--app-text)" }}>{title}</h2>
-          <IconButton icon={<XMarkIcon style={{ width: 16, height: 16 }} />} label="Close" onClick={onClose} />
-        </div>
-        <div style={{ padding: 20 }}>{children}</div>
-      </div>
-    </>
   );
 }
 
@@ -730,7 +800,7 @@ function formatBytes(bytes) {
 function FieldBlock({ label, children }) {
   return (
     <div style={{ marginTop: 24 }}>
-      <p style={fieldLabelStyle}>{label}</p>
+      <h2 style={fieldLabelStyle}>{label}</h2>
       <div>{children}</div>
     </div>
   );
@@ -738,17 +808,17 @@ function FieldBlock({ label, children }) {
 
 function DetailRow({ label, children }) {
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "100px 1fr", alignItems: "center", gap: 8, padding: "6px 0" }}>
+    <div className="pw-detail-row">
       <p style={{ margin: 0, fontSize: 12, color: "var(--app-muted)", fontWeight: 500 }}>{label}</p>
       <div>{children}</div>
     </div>
   );
 }
 
-function SelectButton({ renderValue, isOpen, onToggle, children }) {
+function SelectButton({ label, renderValue, isOpen, onToggle, children }) {
   return (
     <div style={{ position: "relative" }}>
-      <button type="button" onClick={onToggle} style={selectButtonStyle}>
+      <button type="button" aria-label={label} aria-expanded={isOpen} onClick={onToggle} className="pw-property-control" style={selectButtonStyle}>
         <span style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 0 }}>
           {renderValue ? renderValue() : null}
         </span>
@@ -767,36 +837,6 @@ function SelectOption({ children, onSelect }) {
   );
 }
 
-const pageActionsRow = {
-  display: "flex",
-  alignItems: "center",
-  gap: 4,
-  marginBottom: 16,
-};
-
-const pageGrid = {
-  display: "grid",
-  gridTemplateColumns: "minmax(0, 1fr) 320px",
-  gap: 24,
-  alignItems: "start",
-};
-
-const mainCard = {
-  minWidth: 0,
-  background: "var(--app-surface)",
-  border: "1px solid var(--app-border)",
-  borderRadius: 16,
-  padding: 28,
-  boxShadow: "var(--ui-shadow-sm)",
-};
-
-const issueMetaRow = {
-  display: "flex",
-  alignItems: "center",
-  gap: 10,
-  marginBottom: 14,
-};
-
 const issueKeyChip = {
   display: "inline-flex",
   alignItems: "center",
@@ -811,38 +851,11 @@ const issueKeyChip = {
   color: "var(--app-text-subtle)",
 };
 
-const issueTypeMeta = {
-  fontSize: 12.5,
-  color: "var(--app-muted)",
-  fontWeight: 500,
-};
-
-const sidePanel = {
-  background: "var(--app-surface)",
-  border: "1px solid var(--app-border)",
-  borderRadius: 16,
-  padding: 18,
-  position: "sticky",
-  top: 76,
-  boxShadow: "var(--ui-shadow-sm)",
-};
-
-const panelTitle = {
-  margin: "0 0 10px",
-  fontSize: 11,
-  fontWeight: 700,
-  color: "var(--app-muted)",
-  textTransform: "uppercase",
-  letterSpacing: "0.05em",
-};
-
 const fieldLabelStyle = {
   margin: "0 0 4px",
-  fontSize: 12,
-  fontWeight: 600,
-  color: "var(--app-muted)",
-  textTransform: "uppercase",
-  letterSpacing: "0.04em",
+  fontSize: 16,
+  fontWeight: 700,
+  color: "var(--app-text)",
 };
 
 const selectButtonStyle = {
@@ -851,8 +864,8 @@ const selectButtonStyle = {
   justifyContent: "space-between",
   gap: 6,
   width: "100%",
-  height: 32,
-  padding: "0 8px",
+  minHeight: 34,
+  padding: "5px 8px",
   background: "transparent",
   border: "1px solid transparent",
   borderRadius: 8,
@@ -1010,36 +1023,4 @@ const subtaskTitle = {
   overflow: "hidden",
   textOverflow: "ellipsis",
   flex: 1,
-};
-
-const modalBackdrop = {
-  position: "fixed",
-  inset: 0,
-  background: "var(--app-overlay)",
-  zIndex: 199,
-};
-
-const modalShell = {
-  position: "fixed",
-  top: "10vh",
-  left: "50%",
-  transform: "translateX(-50%)",
-  maxWidth: "calc(100vw - 32px)",
-  maxHeight: "80vh",
-  display: "flex",
-  flexDirection: "column",
-  background: "var(--app-surface-overlay)",
-  border: "1px solid var(--app-border)",
-  borderRadius: 12,
-  boxShadow: "var(--ui-shadow-lg)",
-  zIndex: 200,
-  overflow: "hidden",
-};
-
-const modalHeader = {
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "space-between",
-  padding: "16px 20px",
-  borderBottom: "1px solid var(--app-border)",
 };

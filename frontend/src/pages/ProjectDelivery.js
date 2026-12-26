@@ -1,6 +1,6 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Dialog } from "@headlessui/react";
-import { Link, useParams } from "react-router-dom";
+import { Link, useLocation, useParams } from "react-router-dom";
 import {
   ArrowDownRight, ArrowUpRight, Check, ChevronDown, CircleDot, Flag, GitPullRequest,
   Lightbulb, MessageSquare, Plus, Search, X,
@@ -217,13 +217,13 @@ function RecordPicker({ endpoint, kind, label, value, onChange }) {
   );
 }
 
-function BlockerDialog({ mode, item, endpoint, onClose, onSaved }) {
+function BlockerDialog({ mode, item, initialIssue, endpoint, onClose, onSaved }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState(mode === "edit" ? item.description : "");
   const [type, setType] = useState("technical");
   const [owner, setOwner] = useState(item?.owner ? { id: item.owner.id, title: item.owner.name } : null);
   const [discussion, setDiscussion] = useState(null);
-  const [issue, setIssue] = useState(null);
+  const [issue, setIssue] = useState(initialIssue || null);
   const [decision, setDecision] = useState(null);
   const [ticketUrl, setTicketUrl] = useState("");
   const [notes, setNotes] = useState("");
@@ -330,11 +330,12 @@ function BlockerDialog({ mode, item, endpoint, onClose, onSaved }) {
 }
 
 function DeliveryView({ projectId }) {
+  const { state } = useLocation();
   const toast = useToast();
   const [data, setData] = useState(null);
   const [failure, setFailure] = useState("");
   const [version, setVersion] = useState(0);
-  const [dialog, setDialog] = useState(null);
+  const [dialog, setDialog] = useState(() => state?.blockedIssue ? { mode: "report", initialIssue: state.blockedIssue } : null);
   const endpoint = `/api/agile/projects/${projectId}/delivery/`;
   const project = data?.project;
   useAgentContextHint(project ? {
@@ -427,7 +428,7 @@ function DeliveryView({ projectId }) {
           </div>
         </>
       )}
-      {dialog && <BlockerDialog {...dialog} endpoint={endpoint} onClose={() => setDialog(null)} onSaved={saved} />}
+      {dialog && data && (dialog.mode !== "report" || data.can_report !== false) && <BlockerDialog {...dialog} endpoint={endpoint} onClose={() => setDialog(null)} onSaved={saved} />}
     </div>
   );
 }

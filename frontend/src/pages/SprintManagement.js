@@ -8,6 +8,7 @@ import {
   XMarkIcon,
 } from "@heroicons/react/24/outline";
 import api from "../services/api";
+import { emptySprintForm, sprintError } from "../utils/sprintForm";
 import {
   Avatar,
   Button,
@@ -23,7 +24,7 @@ import {
 const STATUS_TABS = [
   { id: "all", label: "All" },
   { id: "active", label: "Active" },
-  { id: "planned", label: "Planned" },
+  { id: "planning", label: "Planned" },
   { id: "completed", label: "Completed" },
 ];
 
@@ -42,11 +43,12 @@ function normalizeSprint(sprint, source = "primary") {
     goal: sprint.goal || "",
     start_date: sprint.start_date,
     end_date: sprint.end_date,
-    status: sprint.status || (source === "current" ? "active" : "completed"),
+    status: sprint.status === "planned" ? "planning" : sprint.status || (source === "current" ? "active" : "completed"),
     completed_count: sprint.completed_count ?? sprint.completed ?? 0,
     blocked_count: sprint.blocked_count ?? sprint.blocked ?? 0,
     decisions_made: sprint.decisions_made ?? 0,
     project_id: sprint.project_id ?? null,
+    project_name: sprint.project_name || "",
   };
 }
 
@@ -54,13 +56,15 @@ export default function SprintManagement() {
   const navigate = useNavigate();
   const [sprints, setSprints] = useState([]);
   const [blockers, setBlockers] = useState([]);
-  const [defaultProjectId, setDefaultProjectId] = useState(null);
+  const [projects, setProjects] = useState([]);
+  const [projectId, setProjectId] = useState("");
+  const [createError, setCreateError] = useState("");
   const [tab, setTab] = useState("all");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showCreate, setShowCreate] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [form, setForm] = useState({ name: "", start_date: "", end_date: "", goal: "" });
+  const [form, setForm] = useState(emptySprintForm);
 
   useEffect(() => {
     fetchAll();
@@ -75,7 +79,10 @@ export default function SprintManagement() {
         api.get("/api/agile/blockers/"),
       ]);
       const projects = projRes.status === "fulfilled" && Array.isArray(projRes.value?.data) ? projRes.value.data : [];
-      if (projects.length) setDefaultProjectId(projects[0].id);
+      setProjects(projects);
+      setProjectId((current) => projects.some((project) => String(project.id) === current)
+        ? current
+        : projects.length === 1 ? String(projects[0].id) : "");
 
       let list = [];
       try {
@@ -113,28 +120,16 @@ export default function SprintManagement() {
 
   const handleCreate = async (e) => {
     e.preventDefault();
+    if (!projectId || creating) return;
+    setCreateError("");
     setCreating(true);
     try {
-      if (defaultProjectId) {
-        await api.post(`/api/agile/projects/${defaultProjectId}/sprints/`, form);
-      } else {
-        await api.post("/api/agile/sprints/", form);
-      }
+      await api.post(`/api/agile/projects/${projectId}/sprints/`, form);
       setShowCreate(false);
-      setForm({ name: "", start_date: "", end_date: "", goal: "" });
+      setForm(emptySprintForm);
       await fetchAll();
     } catch (err) {
-      if (err?.response?.status === 404 && defaultProjectId) {
-        try {
-          await api.post("/api/agile/sprints/", form);
-          setShowCreate(false);
-          await fetchAll();
-        } catch (fallback) {
-          setError(fallback?.response?.data?.detail || fallback?.message || "Failed to create sprint");
-        }
-      } else {
-        setError(err?.response?.data?.detail || err?.message || "Failed to create sprint");
-      }
+      setCreateError(sprintError(err, "Could not create the sprint."));
     } finally {
       setCreating(false);
     }
@@ -194,7 +189,7 @@ export default function SprintManagement() {
       ) : (
         <div style={listWrap}>
           {visible.map((s) => (
-            <button key={s.id} type="button" onClick={() => navigate(`/sprint/${s.id}`)} style={sprintRow}>
+            <button key={s.id} type="button" onClick={() => navigate(`/sprints/${s.id}`)} style={sprintRow}>
               <span style={{ flex: 1, minWidth: 0 }}>
                 <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
                   <span style={{ fontSize: 14, fontWeight: 600, color: "var(--app-text)" }}>{s.name}</span>
@@ -205,7 +200,7 @@ export default function SprintManagement() {
                 {s.goal ? <p style={goalText}>{s.goal}</p> : null}
                 <span style={dateRow}>
                   <CalendarIcon style={{ width: 12, height: 12 }} />
-                  {formatDate(s.start_date)} – {formatDate(s.end_date)}
+                  {s.project_name && <span>{s.project_name} ·</span>} {formatDate(s.start_date)} – {formatDate(s.end_date)}
                 </span>
               </span>
               <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
@@ -221,23 +216,30 @@ export default function SprintManagement() {
       {showCreate ? (
         <Modal title="Create sprint" onClose={() => setShowCreate(false)}>
           <form onSubmit={handleCreate} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            <Field label="Name" isRequired>
-              <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="atlas-input" required autoFocus />
+            {createError && <SectionMessage tone="error">{createError}</SectionMessage>}
+            <Field label="Project" isRequired htmlFor="sprint-project">
+              <select id="sprint-project" required className="atlas-input" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
+                <option value="">Choose a project</option>
+                {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+              </select>
+            </Field>
+            <Field label="Name" isRequired htmlFor="new-sprint-name">
+              <input id="new-sprint-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="atlas-input" required maxLength={100} autoFocus />
             </Field>
             <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
-              <Field label="Start date">
-                <input type="date" value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} className="atlas-input" />
+              <Field label="Start date" isRequired htmlFor="new-sprint-start">
+                <input id="new-sprint-start" type="date" required value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} className="atlas-input" />
               </Field>
-              <Field label="End date">
-                <input type="date" value={form.end_date} onChange={(e) => setForm({ ...form, end_date: e.target.value })} className="atlas-input" />
+              <Field label="End date" isRequired htmlFor="new-sprint-end">
+                <input id="new-sprint-end" type="date" required min={form.start_date || undefined} value={form.end_date} onChange={(e) => setForm({ ...form, end_date: e.target.value })} className="atlas-input" />
               </Field>
             </div>
-            <Field label="Goal">
-              <textarea value={form.goal} onChange={(e) => setForm({ ...form, goal: e.target.value })} className="atlas-input" rows={3} />
+            <Field label="Goal" htmlFor="new-sprint-goal">
+              <textarea id="new-sprint-goal" value={form.goal} onChange={(e) => setForm({ ...form, goal: e.target.value })} className="atlas-input" rows={3} />
             </Field>
             <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
               <Button type="button" appearance="subtle" onClick={() => setShowCreate(false)}>Cancel</Button>
-              <Button type="submit" appearance="primary" isDisabled={creating || !form.name.trim()}>{creating ? "Creating…" : "Create"}</Button>
+              <Button type="submit" appearance="primary" isDisabled={creating || !projectId || !form.name.trim()}>{creating ? "Creating…" : "Create"}</Button>
             </div>
           </form>
         </Modal>

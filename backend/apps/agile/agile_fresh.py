@@ -3,12 +3,12 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from django.utils import timezone
 from django.db.models import Count, Q
-from django.db import IntegrityError
+from django.db import IntegrityError, transaction
 from datetime import timedelta
 from django.contrib.contenttypes.models import ContentType
 import re
 import logging
-from apps.agile.models import Project, Sprint, Issue, Board, Column, IssueComment, IssueLabel, Blocker, Retrospective, SprintUpdate, DecisionImpact, WorkflowTransition
+from apps.agile.models import Project, Sprint, Issue, Board, Column, IssueComment, IssueLabel, Blocker, Retrospective, SprintUpdate, DecisionImpact
 from apps.decisions.models import Decision
 from apps.organizations.models import User
 from apps.organizations.permissions import has_project_permission, Permission
@@ -17,6 +17,9 @@ from apps.organizations.auditlog_models import AuditLog
 from apps.conversations.models import Conversation
 from apps.knowledge.unified_models import UnifiedActivity
 from apps.notifications.utils import create_notification
+
+from .issue_workflow import check_transition, read_parent_id, status_rules, validate_parent
+from .sprint_workflow import create_sprint, update_sprint, delete_sprint
 
 logger = logging.getLogger(__name__)
 
@@ -479,45 +482,7 @@ def sprints(request, project_id):
             'blocked_count': s.blocked_count,
         } for s in sprints])
     
-    from datetime import date as _date
-
-    name = (request.data.get('name') or '').strip()
-    start_raw = request.data.get('start_date')
-    end_raw = request.data.get('end_date')
-    if not name:
-        return Response({'error': 'name is required'}, status=400)
-    if not start_raw or not end_raw:
-        return Response({'error': 'start_date and end_date are required'}, status=400)
-
-    def _parse_date(value, field):
-        if isinstance(value, _date):
-            return value
-        try:
-            return _date.fromisoformat(str(value)[:10])
-        except (TypeError, ValueError):
-            raise ValueError(f'{field} must be a valid ISO date (YYYY-MM-DD)')
-
-    try:
-        start_date = _parse_date(start_raw, 'start_date')
-        end_date = _parse_date(end_raw, 'end_date')
-    except ValueError as exc:
-        return Response({'error': str(exc)}, status=400)
-
-    if end_date < start_date:
-        return Response({'error': 'end_date must be on or after start_date'}, status=400)
-
-    try:
-        sprint = Sprint.objects.create(
-            organization=request.user.organization,
-            project=project,
-            name=name,
-            start_date=start_date,
-            end_date=end_date,
-            goal=(request.data.get('goal') or '').strip(),
-        )
-    except Exception as exc:  # pragma: no cover - defensive
-        logger.exception("Failed to create sprint: %s", exc)
-        return Response({'error': f'Could not create sprint: {exc}'}, status=400)
+    sprint = create_sprint(request.user, project, request.data)
 
     return Response({
         'id': sprint.id,
@@ -529,7 +494,23 @@ def sprints(request, project_id):
         'project_id': sprint.project_id,
     }, status=201)
 
-@api_view(['GET', 'PUT', 'DELETE'])
+def _sprint_issue_rows(issues):
+    return [{
+        'id': i.id,
+        'key': i.key,
+        'title': i.title,
+        'description': i.description,
+        'status': i.status,
+        'priority': i.priority,
+        'issue_type': i.issue_type,
+        'assignee': i.assignee.get_full_name() if i.assignee else None,
+        'assignee_id': i.assignee_id,
+        'story_points': i.story_points,
+        'due_date': i.due_date.isoformat() if i.due_date else None,
+    } for i in issues.select_related('assignee')]
+
+
+@api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
 @permission_classes([IsAuthenticated])
 def sprint_detail(request, sprint_id):
     """Get, update, or delete sprint with all issues"""
@@ -552,8 +533,8 @@ def sprint_detail(request, sprint_id):
         return Response({
             'id': sprint.id,
             'name': sprint.name,
-            'project_id': sprint.project.id,
-            'project_name': sprint.project.name,
+            'project_id': sprint.project_id,
+            'project_name': sprint.project.name if sprint.project_id else None,
             'start_date': sprint.start_date.isoformat(),
             'end_date': sprint.end_date.isoformat(),
             'goal': sprint.goal,
@@ -562,38 +543,14 @@ def sprint_detail(request, sprint_id):
             'completed': issues.filter(status='done').count(),
             'in_progress': issues.filter(status='in_progress').count(),
             'todo': issues.filter(status='todo').count(),
-            'blocked': sprint.blocked_count,
+            'blocked': sprint.blockers.exclude(status='resolved').count(),
+            'can_edit': has_project_permission(request.user, Permission.EDIT_SPRINT.value, sprint.project_id),
             'decisions': sprint.decisions_made,
-            'issues': [{
-                'id': i.id,
-                'key': i.key,
-                'title': i.title,
-                'description': i.description,
-                'status': i.status,
-                'priority': i.priority,
-                'issue_type': i.issue_type,
-                'assignee': i.assignee.get_full_name() if i.assignee else None,
-                'assignee_id': i.assignee_id,
-                'story_points': i.story_points,
-                'due_date': i.due_date.isoformat() if i.due_date else None,
-            } for i in issues]
+            'issues': _sprint_issue_rows(issues),
         })
     
-    if request.method == 'PUT':
-        if sprint.project_id and not has_project_permission(request.user, Permission.EDIT_SPRINT.value, sprint.project_id):
-            return Response({'error': 'Permission denied for this project'}, status=403)
-        if 'name' in request.data:
-            sprint.name = request.data['name']
-        if 'goal' in request.data:
-            sprint.goal = request.data['goal']
-        if 'status' in request.data:
-            sprint.status = request.data['status']
-        if 'start_date' in request.data:
-            sprint.start_date = request.data['start_date']
-        if 'end_date' in request.data:
-            sprint.end_date = request.data['end_date']
-        
-        sprint.save()
+    if request.method in ('PUT', 'PATCH'):
+        sprint = update_sprint(request.user, sprint, request.data)
         issues = sprint.issues.all()
         return Response({
             'id': sprint.id,
@@ -609,9 +566,7 @@ def sprint_detail(request, sprint_id):
         })
     
     if request.method == 'DELETE':
-        if sprint.project_id and not has_project_permission(request.user, Permission.DELETE_SPRINT.value, sprint.project_id):
-            return Response({'error': 'Permission denied for this project'}, status=403)
-        sprint.delete()
+        delete_sprint(request.user, sprint)
         return Response({'message': 'Sprint deleted'})
 
 @api_view(['GET', 'POST'])
@@ -651,6 +606,7 @@ def issues(request, project_id):
             'story_points': i.story_points,
             'sprint_id': i.sprint_id,
             'sprint_name': i.sprint.name if i.sprint else None,
+            'parent_issue_id': i.parent_issue_id,
             'due_date': i.due_date.isoformat() if i.due_date else None,
             'created_at': i.created_at.isoformat(),
             'labels': [l.name for l in i.labels.all()]
@@ -691,7 +647,7 @@ def issues(request, project_id):
         assignee_id = _optional_int(request.data.get('assignee_id'), 'assignee_id')
         sprint_id = _optional_int(request.data.get('sprint_id'), 'sprint_id')
         story_points = _optional_int(request.data.get('story_points'), 'story_points')
-        parent_issue_id = _optional_int(request.data.get('parent_issue_id'), 'parent_issue_id')
+        _, parent_issue_id = read_parent_id(request.data)
     except ValueError as exc:
         return Response({'error': str(exc)}, status=400)
 
@@ -701,7 +657,7 @@ def issues(request, project_id):
     if sprint_id and not Sprint.objects.filter(id=sprint_id, organization=request.user.organization, project=project).exists():
         return Response({'error': 'Invalid sprint_id for this project'}, status=400)
 
-    if parent_issue_id and not Issue.objects.filter(id=parent_issue_id, project=project).exists():
+    if parent_issue_id and not Issue.objects.filter(id=parent_issue_id, project=project, organization=request.user.organization).exists():
         return Response({'error': 'Invalid parent_issue_id for this project'}, status=400)
 
     # Normalize empty due_date so Django doesn't try to parse "" as a date.
@@ -774,12 +730,13 @@ def issues(request, project_id):
         'priority': issue.priority,
         'issue_type': issue.issue_type,
         'project_id': issue.project_id,
+        'parent_issue_id': issue.parent_issue_id,
         'sprint_id': issue.sprint_id,
         'assignee_id': issue.assignee_id,
         'created_at': issue.created_at.isoformat(),
     }, status=201)
 
-@api_view(['GET', 'PUT', 'DELETE'])
+@api_view(['GET', 'PUT', 'PATCH', 'DELETE'])
 @permission_classes([IsAuthenticated])
 def issue_detail(request, issue_id):
     """Get, update, or delete issue"""
@@ -798,6 +755,8 @@ def issue_detail(request, issue_id):
                 issue.description,
             )
             comments = issue.comments.all()
+            permitted_issues = Issue.objects.filter(project_id=issue.project_id, organization_id=issue.organization_id)
+            parent = permitted_issues.filter(pk=issue.parent_issue_id).values('id', 'key', 'title').first()
             time_estimate = None
             if hasattr(issue, 'time_estimate') and issue.time_estimate:
                 time_estimate = {
@@ -817,6 +776,17 @@ def issue_detail(request, issue_id):
                 'title': issue.title,
                 'description': issue.description,
                 'status': issue.status,
+                'allowed_transitions': [
+                    {'status': target, 'requires_comment': bool(rule and rule.requires_comment)}
+                    for target, rule in status_rules(issue).items()
+                ],
+                'parent_issue_id': parent['id'] if parent else None,
+                'parent_issue': parent,
+                'subtasks': list(permitted_issues.filter(parent_issue=issue).values('id', 'key', 'title', 'status')),
+                'blockers': list(Blocker.objects.filter(
+                    organization_id=issue.organization_id, blocked_issues__issue=issue,
+                ).values('id', 'title', 'status', 'resolution_notes')),
+
                 'priority': issue.priority,
                 'issue_type': issue.issue_type,
                 'assignee': issue.assignee.get_full_name() if issue.assignee else None,
@@ -852,69 +822,22 @@ def issue_detail(request, issue_id):
         except Exception as exc:
             return Response({'error': f'Issue load failed: {str(exc)}'}, status=500)
     
-    if request.method == 'PUT':
+    if request.method in ('PUT', 'PATCH'):
         if not has_project_permission(request.user, Permission.EDIT_ISSUE.value, issue.project_id):
             return Response({'error': 'Permission denied for this project'}, status=403)
+        payload = request.data.copy()
         old_status = issue.status
         old_assignee_id = issue.assignee_id
-        transition = None
-        transition_comment = (request.data.get('transition_comment') or request.data.get('comment') or '').strip()
+        parent_supplied, parent_issue_id = read_parent_id(payload)
+        transition_comment = payload.get('transition_comment') or payload.get('comment') or ''
+        transition, errors = check_transition(issue, payload.get('status', issue.status), payload)
+        if errors:
+            return Response({'error': errors[0], 'valid': False, 'errors': errors}, status=400)
 
-        if 'status' in request.data and request.data['status'] != issue.status:
-            target_status = request.data['status']
-            transitions = WorkflowTransition.objects.filter(
-                organization=request.user.organization,
-                from_status=issue.status,
-                to_status=target_status
-            ).filter(Q(issue_type=issue.issue_type) | Q(issue_type=''))
-
-            if not transitions.exists():
-                # Fallback behavior: if no workflow is configured for this "from" status,
-                # allow standard agile transitions so boards work without manual setup.
-                has_rules_for_from_status = WorkflowTransition.objects.filter(
-                    organization=request.user.organization,
-                    from_status=issue.status
-                ).filter(Q(issue_type=issue.issue_type) | Q(issue_type='')).exists()
-
-                default_transitions = {
-                    'backlog': {'todo'},
-                    'todo': {'in_progress', 'done', 'backlog'},
-                    'in_progress': {'in_review', 'testing', 'done', 'todo'},
-                    'in_review': {'testing', 'done', 'in_progress'},
-                    'testing': {'done', 'in_progress'},
-                    'done': {'in_progress'},
-                }
-
-                allowed_by_default = target_status in default_transitions.get(issue.status, set())
-                if has_rules_for_from_status or not allowed_by_default:
-                    return Response({
-                        'error': f'Cannot transition from {issue.status} to {target_status}',
-                        'valid': False,
-                    }, status=400)
-                transition = None
-            else:
-                transition = transitions.first()
-
-            errors = []
-
-            next_assignee_id = request.data.get('assignee_id', issue.assignee_id)
-            next_story_points = request.data.get('story_points', issue.story_points)
-
-            if transition:
-                if transition.requires_assignee and not next_assignee_id:
-                    errors.append('Issue must be assigned')
-                if transition.requires_story_points and not next_story_points:
-                    errors.append('Issue must have story points')
-                if transition.requires_comment and not transition_comment:
-                    errors.append('Transition comment is required')
-
-            if errors:
-                return Response({'valid': False, 'errors': errors}, status=400)
-
-        if 'assignee_id' in request.data:
-            assignee_id = request.data.get('assignee_id')
+        if 'assignee_id' in payload:
+            assignee_id = payload.get('assignee_id')
             if assignee_id in ('', None, 'null'):
-                request.data['assignee_id'] = None
+                payload['assignee_id'] = None
             else:
                 try:
                     assignee_id = int(assignee_id)
@@ -922,14 +845,14 @@ def issue_detail(request, issue_id):
                     return Response({'error': 'assignee_id must be an integer'}, status=400)
                 if not User.objects.filter(id=assignee_id, organization=request.user.organization).exists():
                     return Response({'error': 'Invalid assignee_id for this organization'}, status=400)
-                request.data['assignee_id'] = assignee_id
+                payload['assignee_id'] = assignee_id
 
-        if 'title' in request.data:
-            issue.title = request.data['title']
-        if 'description' in request.data:
-            issue.description = request.data['description']
-        if 'status' in request.data:
-            issue.status = request.data['status']
+        if 'title' in payload:
+            issue.title = payload['title']
+        if 'description' in payload:
+            issue.description = payload['description']
+        if 'status' in payload:
+            issue.status = payload['status']
             # Update column based on status
             status_to_column = {
                 'todo': 'To Do',
@@ -937,23 +860,23 @@ def issue_detail(request, issue_id):
                 'in_review': 'In Review',
                 'done': 'Done',
             }
-            column_name = status_to_column.get(request.data['status'])
+            column_name = status_to_column.get(payload['status'])
             if column_name and issue.board:
                 try:
                     column = issue.board.columns.get(name=column_name)
                     issue.column = column
                 except Column.DoesNotExist:
                     logger.info("Mapped board column does not exist", extra={"board_id": issue.board_id, "column_name": column_name})
-        if 'priority' in request.data:
-            issue.priority = request.data['priority']
-        if 'assignee_id' in request.data:
-            issue.assignee_id = request.data['assignee_id']
-        if 'story_points' in request.data:
-            issue.story_points = request.data['story_points']
-        if 'due_date' in request.data:
-            issue.due_date = request.data['due_date']
-        if 'sprint_id' in request.data:
-            sprint_id = request.data['sprint_id']
+        if 'priority' in payload:
+            issue.priority = payload['priority']
+        if 'assignee_id' in payload:
+            issue.assignee_id = payload['assignee_id']
+        if 'story_points' in payload:
+            issue.story_points = payload['story_points']
+        if 'due_date' in payload:
+            issue.due_date = payload['due_date']
+        if 'sprint_id' in payload:
+            sprint_id = payload['sprint_id']
             if sprint_id:
                 try:
                     sprint = Sprint.objects.get(id=sprint_id, project=issue.project, organization=request.user.organization)
@@ -962,8 +885,16 @@ def issue_detail(request, issue_id):
                     return Response({'error': 'Sprint not found in this project'}, status=400)
             else:
                 issue.sprint = None
+            issue.in_backlog = issue.sprint_id is None
         
-        issue.save()
+        if parent_supplied:
+            with transaction.atomic():
+                Project.objects.select_for_update().only('pk').get(pk=issue.project_id)
+                validate_parent(issue, parent_issue_id)
+                issue.parent_issue_id = parent_issue_id
+                issue.save()
+        else:
+            issue.save()
         if issue.assignee_id and issue.assignee_id != old_assignee_id:
             _notify_issue_assignment(request.user, issue, issue.assignee_id)
         if issue.status != old_status:
@@ -1256,7 +1187,7 @@ def blockers(request):
         sprint_id = request.GET.get('sprint_id')
         blockers = Blocker.objects.filter(
             organization=request.user.organization,
-            status='active'
+            status__in=('active', 'escalated')
         ).order_by('-created_at')
         
         if sprint_id:
@@ -1303,6 +1234,9 @@ def blockers(request):
         return Response({'error': 'title is required'}, status=400)
     description = (request.data.get('description') or '').strip()
     blocker_type = request.data.get('type', 'technical')
+    blocker_type = {'blocker': 'technical', 'risk': 'external'}.get(blocker_type, blocker_type) if isinstance(blocker_type, str) else None
+    if blocker_type not in dict(Blocker.BLOCKER_TYPES):
+        return Response({'error': 'Choose a valid blocker type.'}, status=400)
 
     # Conversation + Blocker must land together — atomic so we never leave a
     # phantom Conversation if the Blocker insert fails.
@@ -1321,6 +1255,7 @@ def blockers(request):
                 organization=request.user.organization,
                 conversation=conversation,
                 sprint=sprint,
+                project=sprint.project,
                 title=title,
                 description=description,
                 blocker_type=blocker_type,
@@ -1489,7 +1424,7 @@ def assign_issues_to_sprint(request, sprint_id):
         sprint__isnull=True
     )
     
-    count = unlinked_issues.update(sprint=sprint)
+    count = unlinked_issues.update(sprint=sprint, in_backlog=False)
     
     return Response({
         'message': f'Assigned {count} issues to sprint',
@@ -1503,21 +1438,10 @@ def current_sprint(request):
     if not hasattr(request.user, 'organization') or not request.user.organization:
         return Response({'error': 'User does not have an organization'}, status=400)
     
-    today = timezone.now().date()
-    # Prefer explicit active status (source of truth in project/sprint management UI),
-    # then fall back to date-window active sprint for older data.
     sprint = Sprint.objects.filter(
-        organization=request.user.organization,
-        status='active'
-    ).order_by('-start_date').first()
+        organization=request.user.organization, status='active',
+    ).order_by('-start_date', '-id').first()
 
-    if not sprint:
-        sprint = Sprint.objects.filter(
-            organization=request.user.organization,
-            start_date__lte=today,
-            end_date__gte=today
-        ).order_by('-start_date').first()
-    
     if not sprint:
         return Response(None)
     
@@ -1535,7 +1459,8 @@ def current_sprint(request):
         'completed': issues.filter(status='done').count(),
         'in_progress': issues.filter(status='in_progress').count(),
         'todo': issues.filter(status='todo').count(),
-        'blocked': sprint.blocked_count,
+        'blocked': sprint.blockers.exclude(status='resolved').count(),
+        'issues': _sprint_issue_rows(issues),
         'decisions': sprint.decisions_made
     })
 

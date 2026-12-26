@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { ArrowLeftIcon, PlusIcon } from "@heroicons/react/24/outline";
 import api from "../services/api";
+import { emptySprintForm, sprintError } from "../utils/sprintForm";
 import {
   WorkspaceEmptyState,
   WorkspaceHero,
@@ -23,7 +24,8 @@ function ProjectManagement() {
   const [teamMembers, setTeamMembers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [showSprintForm, setShowSprintForm] = useState(false);
-  const [sprintData, setSprintData] = useState({ name: "", goal: "" });
+  const [sprintData, setSprintData] = useState(emptySprintForm);
+  const [createError, setCreateError] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   const palette = useMemo(() => getProjectPalette(darkMode), [darkMode]);
@@ -55,15 +57,16 @@ function ProjectManagement() {
 
   const handleCreateSprint = async (event) => {
     event.preventDefault();
-    if (!sprintData.name.trim()) return;
+    if (!sprintData.name.trim() || submitting) return;
+    setCreateError("");
     setSubmitting(true);
     try {
       await api.post(`/api/agile/projects/${projectId}/sprints/`, sprintData);
       setShowSprintForm(false);
-      setSprintData({ name: "", goal: "" });
+      setSprintData(emptySprintForm);
       fetchProjectData();
     } catch (error) {
-      console.error("Failed to create sprint:", error);
+      setCreateError(sprintError(error, "Could not create the sprint."));
     } finally {
       setSubmitting(false);
     }
@@ -372,6 +375,7 @@ function ProjectManagement() {
                 Give the sprint a clear name and goal so the team knows what outcome the next delivery window is meant to produce.
               </p>
               <form onSubmit={handleCreateSprint} style={formStack}>
+                {createError && <p role="alert" style={{ color: "var(--r500)", margin: 0 }}>{createError}</p>}
                 <input
                   required
                   value={sprintData.name}
@@ -380,6 +384,16 @@ function ProjectManagement() {
                   className="ui-focus-ring"
                   style={ui.input}
                 />
+                <label>Start date
+                  <input required type="date" value={sprintData.start_date}
+                    onChange={(event) => setSprintData({ ...sprintData, start_date: event.target.value })}
+                    className="ui-focus-ring" style={ui.input} />
+                </label>
+                <label>End date
+                  <input required type="date" min={sprintData.start_date || undefined} value={sprintData.end_date}
+                    onChange={(event) => setSprintData({ ...sprintData, end_date: event.target.value })}
+                    className="ui-focus-ring" style={ui.input} />
+                </label>
                 <textarea
                   rows={4}
                   value={sprintData.goal}

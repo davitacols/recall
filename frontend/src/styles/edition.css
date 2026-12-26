@@ -450,15 +450,7 @@ h3 { font-size: 20px; font-weight: 550; letter-spacing: -.025em; line-height: 1.
 [data-theme="dark"] .lg .lg-context-foot i { background: var(--app-muted); }
 [data-theme="dark"] .auth-shell .auth-mock-chips span { background: var(--app-selected); color: var(--app-text); }
 
-/* Documentation, policies, partner and feedback pages share the paper palette. */
-.doc-shell.doc-shell { --doc-text-strong: var(--app-text); --doc-accent: var(--app-accent); --doc-accent-soft: var(--app-accent-soft); --doc-link: var(--app-link); --doc-code-bg: var(--app-surface-alt); --doc-border-strong: var(--app-border-strong); }
-.doc-shell .doc-page-title { font-family: var(--font-editorial); font-size: clamp(38px, 4vw, 56px); font-weight: 400; }
-.doc-shell .doc-topbar { background: var(--app-surface); border-color: var(--app-border); }
-.doc-shell .doc-prose { font-size: 15px; line-height: 1.85; }
-.doc-shell .doc-home-card { border-radius: 12px; }
-.partners-page.partners-page { --partners-bg: #f5f4ee; --partners-surface: #fffefa; --partners-surface-strong: #fffefa; --partners-text: #1a281f; --partners-muted: #667064; --partners-copy: #465248; --partners-accent: #315d42; --partners-accent-soft: #e8efdf; --partners-shell-bg: #fffefa; --partners-border: #d7dccd; --partners-shadow: none; background: #f5f4ee; }
-.partners-page .partners-glow, .feedback-page .feedback-glow, .partners-page .partners-texture, .feedback-page .feedback-texture { display: none; }
-.partners-page h1, .feedback-page h1, .policy-page h1 { font-family: var(--font-editorial); font-weight: 400; letter-spacing: -.03em; }
+/* Policies and feedback use the paper palette. */
 .feedback-page.feedback-page { background: #f5f4ee; color: #1a281f; }
 .feedback-page .feedback-btn-primary { background: #315d42; color: #fffefa; border-color: #315d42; box-shadow: none; }
 .feedback-page :is(.feedback-hero-panel, .feedback-form-card, .feedback-note-card, .feedback-cta-panel) { background: #fffefa; border: 1px solid #d7dccd; border-radius: 14px; box-shadow: none; }
@@ -539,11 +531,6 @@ h3 { font-size: 20px; font-weight: 550; letter-spacing: -.025em; line-height: 1.
 .hp.edition-public .hp-review-artifact { width: 100%; }
 .workspace-shell .enterprise-shell { --enterprise-accent: var(--app-accent); --enterprise-success: var(--app-success); --enterprise-warn: var(--app-warning); --enterprise-danger: var(--app-danger); }
 .workspace-shell .int-strip-search input:focus { border-color: var(--app-accent); }
-.doc-shell .doc-prose a:hover { color: var(--app-link-hover); }
-.doc-shell .doc-method-get { color: var(--app-info); background: var(--app-info-soft); }
-.doc-shell .doc-method-post { color: var(--app-success); background: var(--app-success-soft); }
-.doc-shell :is(.doc-method-put, .doc-method-patch) { color: var(--app-warning); background: var(--app-warning-soft); }
-.doc-shell .doc-method-delete { color: var(--app-danger); background: var(--app-danger-soft); }
 @media (max-width: 767px) {
   .hp.edition-public .hp-review-head { gap: 8px; }
   .hp.edition-public .hp-review-decision { flex-wrap: wrap; }
@@ -552,7 +539,6 @@ h3 { font-size: 20px; font-weight: 550; letter-spacing: -.025em; line-height: 1.
 
 .workspace-shell .atlas-breadcrumb { font-family: var(--font-mono); font-size: 10px; letter-spacing: .04em; margin-bottom: 12px; }
 .feedback-page .feedback-hero-copy h1 { font-family: var(--font-editorial); font-weight: 400; }
-.partners-page .partners-hero-copy h1 { font-family: var(--font-editorial); font-weight: 400; }
 
 /* Older utility-based pages use the same surfaces as the component-based app. */
 .workspace-shell .app-page-shell :is(.bg-white, .bg-stone-900) { background-color: var(--app-surface); }

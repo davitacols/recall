@@ -120,3 +120,303 @@
   .pw-issue-action { margin-inline-start: 0; }
   .pw-form-grid { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* Sprint management uses the same canvas and controls as issue and project views. */
+.pw-sprints > .pw-header {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  padding: 0 0 clamp(18px, 3vw, 34px);
+}
+
+.pw-sprints .pw-title-row h1 {
+  font-size: clamp(2.8rem, 6vw, 4.9rem);
+  letter-spacing: -.04em;
+}
+
+.pw-sprint-overview {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin-block: 0 26px;
+}
+
+.pw-sprint-shortcut {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  min-height: 78px;
+  padding: 12px 15px;
+  border: 1px solid var(--app-border);
+  border-radius: 14px;
+  background: var(--app-surface);
+  color: var(--app-text);
+  text-decoration: none;
+}
+
+.pw-sprint-shortcut[data-tone="active"] {
+  background: var(--app-accent-soft);
+}
+
+.pw-sprint-shortcut[data-tone="attention"] .pw-shortcut-icon {
+  background: var(--app-warning-soft, var(--y50));
+  color: var(--app-warning, var(--y500));
+}
+
+.pw-sprint-shortcut:hover,
+.pw-sprint-shortcut:focus-visible {
+  border-color: var(--app-accent);
+}
+
+.pw-shortcut-icon {
+  display: grid;
+  place-items: center;
+  width: 38px;
+  height: 38px;
+  background: var(--app-surface-alt);
+  border-radius: 11px;
+  color: var(--app-accent);
+}
+
+.pw-sprint-shortcut strong,
+.pw-sprint-shortcut small {
+  display: block;
+}
+
+.pw-sprint-shortcut strong {
+  font-size: .9rem;
+}
+
+.pw-sprint-shortcut small {
+  margin-top: 3px;
+  color: var(--app-muted);
+  font-size: .77rem;
+}
+
+.pw-sprint-shortcut > svg,
+.pw-sprint-arrow {
+  color: var(--app-accent);
+  flex: none;
+}
+
+.pw-sprint-list {
+  min-width: 0;
+  border: 1px solid var(--app-border);
+  border-radius: 16px;
+  background: var(--app-surface);
+}
+
+.pw-sprint-toolbar,
+.pw-sprint-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  min-width: 0;
+}
+
+.pw-sprint-toolbar {
+  justify-content: space-between;
+  padding: 12px clamp(12px, 2vw, 22px);
+}
+
+.pw-sprint-toolbar .atlas-tab-row {
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  margin: 0;
+  overflow: visible;
+}
+
+.pw-sprint-filters {
+  flex: 0 1 auto;
+}
+
+.pw-sprint-filters .pw-search {
+  flex: 1 1 140px;
+  max-width: 16rem;
+}
+
+.pw-sprint-filters > select {
+  width: auto;
+  max-width: 12rem;
+}
+
+.pw-sprint-group h2 {
+  margin: 0;
+  padding: 10px clamp(12px, 2vw, 22px);
+  border-block: 1px solid var(--app-border-subtle);
+  background: var(--app-surface-alt);
+  color: var(--app-text);
+  font-size: .82rem;
+  font-weight: 700;
+}
+
+.pw-sprint-group ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.pw-sprint-group li + li {
+  border-top: 1px solid var(--app-border-subtle);
+}
+
+.pw-sprint-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(8rem, .7fr) minmax(6rem, .55fr) auto;
+  align-items: center;
+  gap: 8px 16px;
+  width: 100%;
+  padding: 15px clamp(12px, 2vw, 22px);
+  min-height: 75px;
+  border: 0;
+  color: var(--app-text);
+  background: transparent;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.pw-sprint-row:hover,
+.pw-sprint-row:focus-visible {
+  background: var(--app-accent-soft);
+}
+
+.pw-sprint-group:last-child li:last-child .pw-sprint-row {
+  border-radius: 0 0 15px 15px;
+}
+
+.pw-sprint-row:focus-visible,
+.pw-sprint-shortcut:focus-visible {
+  outline: 2px solid var(--app-accent);
+  outline-offset: -2px;
+}
+
+.pw-sprint-identity {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+
+.pw-sprint-identity > strong {
+  font-size: .97rem;
+}
+
+.pw-sprint-project,
+.pw-sprint-goal,
+.pw-sprint-dates,
+.pw-sprint-metrics {
+  color: var(--app-muted);
+  font-size: .8rem;
+}
+
+.pw-sprint-project {
+  font-weight: 650;
+}
+
+.pw-sprint-goal {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+
+.pw-sprint-dates,
+.pw-sprint-metrics {
+  display: flex;
+  align-items: center;
+  gap: 6px 8px;
+}
+
+.pw-sprint-dates > svg {
+  flex: none;
+}
+
+.pw-sprint-metrics {
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.pw-sprint-loading {
+  margin: 0;
+  padding: 22px;
+  color: var(--app-muted);
+}
+
+.pw-issue-link {
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 9px;
+  padding-inline-start: calc(var(--pw-issue-depth, 0) * 12px);
+}
+
+.pw-issue-identity {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.pw-issue-type {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border: 1px solid var(--app-border-subtle);
+  border-radius: 8px;
+  background: var(--app-surface-alt);
+  color: var(--app-accent);
+}
+
+.pw-issue-type[data-type="bug"] {
+  color: var(--app-danger-ink, var(--app-text));
+}
+
+@media (max-width: 760px) {
+  .pw-sprint-overview {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 5px;
+    margin-bottom: 16px;
+  }
+
+  .pw-sprint-shortcut {
+    min-height: 54px;
+    padding: 8px 11px;
+  }
+
+  .pw-shortcut-icon {
+    width: 32px;
+    height: 32px;
+  }
+
+  .pw-sprint-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 40%);
+    width: 100%;
+    gap: 8px;
+  }
+
+  .pw-sprint-filters .pw-search {
+    max-width: none;
+  }
+
+  .pw-sprint-filters > select {
+    width: 100%;
+    min-width: 0;
+  }
+
+  .pw-sprint-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 5px 10px;
+  }
+
+  .pw-sprint-dates,
+  .pw-sprint-metrics {
+    grid-column: 1;
+  }
+
+  .pw-sprint-arrow {
+    grid-column: 2;
+    grid-row: 1 / span 3;
+  }
+}

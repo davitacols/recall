@@ -12,6 +12,7 @@ from .sprint_workflow import create_sprint, update_sprint, delete_sprint, issue_
 def sprints_list(request):
     if request.method == 'GET':
         sprints = Sprint.objects.filter(organization=request.user.organization).select_related('project').annotate(
+            total_issues=Count('issues', distinct=True),
             done_issues=Count('issues', filter=Q(issues__status='done'), distinct=True),
             open_blockers=Count('blockers', filter=Q(blockers__status__in=('active', 'escalated')), distinct=True),
         ).order_by('-start_date', '-id')
@@ -24,6 +25,7 @@ def sprints_list(request):
             'status': 'planning' if s.status == 'planned' else s.status,
             'project_id': s.project_id,
             'project_name': s.project.name if s.project_id else None,
+            'issue_count': len(s.closeout['issues']) if s.closeout is not None else s.total_issues,
             'completed_count': sum(row['status'] == 'done' for row in s.closeout['issues']) if s.closeout is not None else s.done_issues,
             'blocked_count': s.closeout['blocked'] if s.closeout is not None else s.open_blockers,
             'decisions_made': s.decisions_made,

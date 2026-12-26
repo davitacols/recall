@@ -51,3 +51,21 @@ test("creation sends the selected project and date range", async () => {
     name: "Next sprint", start_date: "2026-12-24", end_date: "2027-01-06", goal: "",
   }));
 });
+
+test("search and project filters narrow the list and can be cleared together", async () => {
+  const otherSprint = { id: 10, name: "Release preparation", status: "active", project_id: 11, project_name: "Other project" };
+  api.get.mockImplementation(async (url) => ({
+    data: url === "/api/agile/projects/" ? projects : url === "/api/agile/sprints/"
+      ? [{ ...planning, project_id: 37, completed_count: 4, issue_count: 7 }, otherSprint] : [],
+  }));
+  renderSprints();
+  await screen.findByRole("button", { name: /Pilot sprint/ });
+  expect(screen.getByText("4 of 7 done")).toBeInTheDocument();
+  fireEvent.change(screen.getByRole("combobox", { name: "Filter by project" }), { target: { value: "37" } });
+  expect(screen.queryByRole("button", { name: /Release preparation/ })).not.toBeInTheDocument();
+  fireEvent.change(screen.getByRole("searchbox", { name: "Search sprints" }), { target: { value: "missing" } });
+  expect(screen.getByText("No matching sprints")).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+  expect(screen.getByRole("button", { name: /Pilot sprint/ })).toBeInTheDocument();
+  expect(screen.getByRole("button", { name: /Release preparation/ })).toBeInTheDocument();
+});

@@ -1,25 +1,12 @@
 import React, { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import {
-  CalendarIcon,
-  ExclamationTriangleIcon,
-  PlusIcon,
-  RocketLaunchIcon,
-  XMarkIcon,
+  ArrowRightIcon, CalendarIcon, ExclamationTriangleIcon, PlusIcon, RocketLaunchIcon,
 } from "@heroicons/react/24/outline";
 import api from "../services/api";
 import { emptySprintForm, sprintError } from "../utils/sprintForm";
-import {
-  Avatar,
-  Button,
-  EmptyState,
-  Field,
-  IconButton,
-  Lozenge,
-  PageHeader,
-  SectionMessage,
-  Tabs,
-} from "../components/atlas";
+import { Button, EmptyState, Field, Lozenge, SectionMessage, Tabs } from "../components/atlas";
+import { WorkDialog, WorkHeader, WorkSearch } from "../components/ProjectWorkspace";
 
 const STATUS_TABS = [
   { id: "all", label: "All" },
@@ -28,11 +15,15 @@ const STATUS_TABS = [
   { id: "completed", label: "Completed" },
 ];
 
-function formatDate(value) {
-  if (!value) return "—";
-  const d = new Date(value);
-  if (isNaN(d.getTime())) return "—";
-  return d.toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+const dateRange = new Intl.DateTimeFormat(undefined, {
+  month: "short", day: "numeric", year: "numeric", timeZone: "UTC",
+});
+
+function sprintDates(start, end) {
+  const from = start ? new Date(start) : null;
+  const to = end ? new Date(end) : null;
+  if (!from || !to || !Number.isFinite(+from) || !Number.isFinite(+to) || from > to) return "Dates unavailable";
+  return dateRange.formatRange(from, to);
 }
 
 function normalizeSprint(sprint, source = "primary") {
@@ -46,7 +37,8 @@ function normalizeSprint(sprint, source = "primary") {
     status: sprint.status === "planned" ? "planning" : sprint.status || (source === "current" ? "active" : "completed"),
     completed_count: sprint.completed_count ?? sprint.completed ?? 0,
     blocked_count: sprint.blocked_count ?? sprint.blocked ?? 0,
-    decisions_made: sprint.decisions_made ?? 0,
+    decisions_made: sprint.decisions_made ?? sprint.decisions ?? 0,
+    issue_count: sprint.issue_count ?? sprint.total ?? null,
     project_id: sprint.project_id ?? null,
     project_name: sprint.project_name || "",
   };
@@ -60,6 +52,8 @@ export default function SprintManagement() {
   const [projectId, setProjectId] = useState("");
   const [createError, setCreateError] = useState("");
   const [tab, setTab] = useState("all");
+  const [filterProject, setFilterProject] = useState("");
+  const [query, setQuery] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [showCreate, setShowCreate] = useState(false);
@@ -110,7 +104,7 @@ export default function SprintManagement() {
       setSprints(list);
 
       const blockersData = blockersRes.status === "fulfilled" ? blockersRes.value?.data || [] : [];
-      setBlockers(blockersData.filter((b) => b.status === "active"));
+      setBlockers(Array.isArray(blockersData) ? blockersData.filter((item) => ["active", "escalated"].includes(item.status)) : []);
     } catch (err) {
       setError(err?.response?.data?.detail || err?.message || "Failed to load sprints");
     } finally {
@@ -135,87 +129,112 @@ export default function SprintManagement() {
     }
   };
 
-  const visible = useMemo(() => {
-    if (tab === "all") return sprints;
-    return sprints.filter((s) => s.status === tab);
-  }, [sprints, tab]);
-
-  const tabs = STATUS_TABS.map((t) => ({
-    id: t.id,
-    label: t.label,
-    count: t.id === "all" ? sprints.length : sprints.filter((s) => s.status === t.id).length,
+  const scoped = useMemo(() => {
+    const term = query.trim().toLowerCase();
+    return sprints.filter((sprint) => (
+      (!filterProject || String(sprint.project_id) === filterProject) &&
+      [sprint.name, sprint.goal, sprint.project_name].some((value) => value.toLowerCase().includes(term))
+    ));
+  }, [sprints, filterProject, query]);
+  const tabs = STATUS_TABS.map((tab) => ({
+    ...tab, count: tab.id === "all" ? scoped.length : scoped.filter((sprint) => sprint.status === tab.id).length,
   }));
+  const groups = (tab === "all" ? STATUS_TABS.slice(1) : STATUS_TABS.filter((item) => item.id === tab))
+    .map((group) => ({ ...group, sprints: scoped.filter((sprint) => sprint.status === group.id) }))
+    .filter((group) => group.sprints.length);
+  const activeCount = sprints.filter((sprint) => sprint.status === "active").length;
 
   return (
-    <div style={{ padding: "0 var(--page-x) 32px" }}>
-      <PageHeader
-        breadcrumb={[{ label: "Knoledgr", to: "/" }, { label: "Sprints" }]}
-        title="Sprints"
-        subtitle="Plan and review sprint cycles across the workspace."
+    <div className="pw-page pw-sprints">
+      <WorkHeader
+        title="Sprint management"
+        breadcrumb={[{ label: "Projects", to: "/projects" }]}
         actions={
-          <Button appearance="primary" iconBefore={<PlusIcon style={{ width: 14, height: 14 }} />} onClick={() => setShowCreate(true)}>
+          <Button appearance="primary" iconBefore={<PlusIcon width={16} />} onClick={() => setShowCreate(true)}>
             New sprint
           </Button>
         }
-        tabs={<Tabs tabs={tabs} value={tab} onChange={setTab} />}
-        style={{ padding: "24px 0 0", background: "transparent" }}
       />
 
-      {error ? <SectionMessage tone="error" style={{ marginTop: 16 }}>{error}</SectionMessage> : null}
+      {error && <SectionMessage tone="error">
+        {error} <Button appearance="link" onClick={fetchAll}>Retry</Button>
+      </SectionMessage>}
 
-      {blockers.length > 0 ? (
-        <SectionMessage
-          tone="warning"
-          title={`${blockers.length} active blocker${blockers.length === 1 ? "" : "s"}`}
-          style={{ marginTop: 16 }}
-        >
-          Resolve blockers to keep delivery on track.
-        </SectionMessage>
-      ) : null}
+      {!loading && <nav className="pw-sprint-overview" aria-label="Sprint shortcuts">
+        <Link className="pw-sprint-shortcut" data-tone="active" to="/sprint">
+          <span className="pw-shortcut-icon"><RocketLaunchIcon width={19} aria-hidden="true" /></span>
+          <span><strong>Current sprint</strong><small>{activeCount} active across projects</small></span>
+          <ArrowRightIcon width={16} aria-hidden="true" />
+        </Link>
+        <Link className="pw-sprint-shortcut" data-tone={blockers.length ? "attention" : "neutral"} to="/blockers">
+          <span className="pw-shortcut-icon"><ExclamationTriangleIcon width={19} aria-hidden="true" /></span>
+          <span><strong>Blockers</strong><small>{blockers.length} open across projects</small></span>
+          <ArrowRightIcon width={16} aria-hidden="true" />
+        </Link>
+        <Link className="pw-sprint-shortcut" to="/sprint-history">
+          <span className="pw-shortcut-icon"><CalendarIcon width={19} aria-hidden="true" /></span>
+          <span><strong>Sprint history</strong><small>Review completed work</small></span>
+          <ArrowRightIcon width={16} aria-hidden="true" />
+        </Link>
+      </nav>}
 
-      {loading ? (
-        <div style={{ marginTop: 16 }}>
-          {[0, 1, 2].map((i) => (
-            <div key={i} style={{ height: 64, background: "var(--n20)", borderRadius: 4, marginBottom: 8 }} />
-          ))}
+      <section className="pw-sprint-list" aria-label="Workspace sprints" aria-busy={loading}>
+        <div className="pw-sprint-toolbar">
+          <Tabs tabs={tabs} value={tab} onChange={setTab} />
+          <div className="pw-sprint-filters">
+            <WorkSearch label="Search sprints" value={query} onChange={setQuery} />
+            <select aria-label="Filter by project" className="atlas-input" value={filterProject}
+              onChange={(event) => setFilterProject(event.target.value)}>
+              <option value="">All projects</option>
+              {projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}
+            </select>
+          </div>
         </div>
-      ) : visible.length === 0 ? (
-        <EmptyState
-          icon={<RocketLaunchIcon style={{ width: "100%", height: "100%" }} />}
-          title="No sprints in this view"
-          description="Plan a new sprint to start tracking delivery rhythm."
-          primaryAction={<Button appearance="primary" onClick={() => setShowCreate(true)}>New sprint</Button>}
-        />
-      ) : (
-        <div style={listWrap}>
-          {visible.map((s) => (
-            <button key={s.id} type="button" onClick={() => navigate(`/sprints/${s.id}`)} style={sprintRow}>
-              <span style={{ flex: 1, minWidth: 0 }}>
-                <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-                  <span style={{ fontSize: 14, fontWeight: 600, color: "var(--app-text)" }}>{s.name}</span>
-                  <Lozenge variant={s.status === "active" ? "inprogress" : s.status === "completed" ? "success" : "default"}>
-                    {s.status}
-                  </Lozenge>
-                </span>
-                {s.goal ? <p style={goalText}>{s.goal}</p> : null}
-                <span style={dateRow}>
-                  <CalendarIcon style={{ width: 12, height: 12 }} />
-                  {s.project_name && <span>{s.project_name} ·</span>} {formatDate(s.start_date)} – {formatDate(s.end_date)}
-                </span>
-              </span>
-              <div style={{ display: "flex", gap: 16, alignItems: "center" }}>
-                <Stat label="Completed" value={s.completed_count} />
-                {s.blocked_count > 0 ? <Stat label="Blocked" value={s.blocked_count} tone="danger" /> : null}
-                <Stat label="Decisions" value={s.decisions_made} />
-              </div>
-            </button>
-          ))}
-        </div>
-      )}
+
+        {loading ? <div className="pw-sprint-loading" role="status">Loading sprints…</div>
+          : groups.length ? groups.map((group) => (
+            <section key={group.id} className="pw-sprint-group" aria-label={group.label}>
+              <h2>{group.label}</h2>
+              <ul>
+                {group.sprints.map((sprint) => (
+                  <li key={sprint.id}>
+                    <button className="pw-sprint-row" type="button" onClick={() => navigate(`/sprints/${sprint.id}`)}>
+                      <span className="pw-sprint-identity">
+                        {sprint.project_name && <span className="pw-sprint-project">{sprint.project_name}</span>}
+                        <strong>{sprint.name}</strong>
+                        {sprint.goal && <span className="pw-sprint-goal">{sprint.goal}</span>}
+                      </span>
+                      <span className="pw-sprint-dates">
+                        <CalendarIcon width={15} aria-hidden="true" />
+                        {sprintDates(sprint.start_date, sprint.end_date)}
+                      </span>
+                      <span className="pw-sprint-metrics">
+                        <span>
+                          {sprint.issue_count == null ? `${sprint.completed_count} done` : `${sprint.completed_count} of ${sprint.issue_count} done`}
+                        </span>
+                        {sprint.blocked_count > 0 && <Lozenge variant="removed">{sprint.blocked_count} blocked</Lozenge>}
+                        {sprint.decisions_made > 0 && <span>{sprint.decisions_made} {sprint.decisions_made === 1 ? "decision" : "decisions"}</span>}
+                      </span>
+                      <ArrowRightIcon className="pw-sprint-arrow" width={17} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          )) : !error && (
+            <EmptyState
+              icon={<CalendarIcon aria-hidden="true" />}
+              title={query || filterProject ? "No matching sprints" : "No sprints in this view"}
+              primaryAction={query || filterProject
+                ? <Button onClick={() => { setQuery(""); setFilterProject(""); }}>Clear filters</Button>
+                : <Button onClick={() => setShowCreate(true)}>New sprint</Button>}
+            />
+          )}
+      </section>
 
       {showCreate ? (
-        <Modal title="Create sprint" onClose={() => setShowCreate(false)}>
-          <form onSubmit={handleCreate} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+        <WorkDialog title="Create sprint" busy={creating} onClose={() => setShowCreate(false)}>
+          <form className="pw-form" onSubmit={handleCreate}>
             {createError && <SectionMessage tone="error">{createError}</SectionMessage>}
             <Field label="Project" isRequired htmlFor="sprint-project">
               <select id="sprint-project" required className="atlas-input" value={projectId} onChange={(e) => setProjectId(e.target.value)}>
@@ -226,7 +245,7 @@ export default function SprintManagement() {
             <Field label="Name" isRequired htmlFor="new-sprint-name">
               <input id="new-sprint-name" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} className="atlas-input" required maxLength={100} autoFocus />
             </Field>
-            <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8 }}>
+            <div className="pw-form-grid">
               <Field label="Start date" isRequired htmlFor="new-sprint-start">
                 <input id="new-sprint-start" type="date" required value={form.start_date} onChange={(e) => setForm({ ...form, start_date: e.target.value })} className="atlas-input" />
               </Field>
@@ -237,80 +256,13 @@ export default function SprintManagement() {
             <Field label="Goal" htmlFor="new-sprint-goal">
               <textarea id="new-sprint-goal" value={form.goal} onChange={(e) => setForm({ ...form, goal: e.target.value })} className="atlas-input" rows={3} />
             </Field>
-            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8, marginTop: 8 }}>
-              <Button type="button" appearance="subtle" onClick={() => setShowCreate(false)}>Cancel</Button>
+            <div className="pw-form-footer">
+              <Button type="button" appearance="subtle" isDisabled={creating} onClick={() => setShowCreate(false)}>Cancel</Button>
               <Button type="submit" appearance="primary" isDisabled={creating || !projectId || !form.name.trim()}>{creating ? "Creating…" : "Create"}</Button>
             </div>
           </form>
-        </Modal>
+        </WorkDialog>
       ) : null}
     </div>
   );
 }
-
-function Stat({ label, value, tone }) {
-  return (
-    <div style={{ textAlign: "right" }}>
-      <p style={{ margin: 0, fontSize: 11, color: "var(--app-muted)", textTransform: "uppercase", letterSpacing: "0.04em", fontWeight: 700 }}>{label}</p>
-      <p style={{ margin: 0, fontSize: 16, fontWeight: 600, color: tone === "danger" ? "var(--r500)" : "var(--app-text)" }}>{value}</p>
-    </div>
-  );
-}
-
-function Modal({ children, onClose, title, width = 520 }) {
-  useEffect(() => {
-    const onKey = (e) => { if (e.key === "Escape") onClose?.(); };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return (
-    <>
-      <div onClick={onClose} style={{ position: "fixed", inset: 0, background: "var(--app-overlay)", zIndex: 199 }} />
-      <div role="dialog" aria-modal="true" style={{ position: "fixed", top: "10vh", left: "50%", transform: "translateX(-50%)", width, maxWidth: "calc(100vw - 32px)", background: "var(--app-surface-overlay)", border: "1px solid var(--app-border)", borderRadius: 6, boxShadow: "var(--ui-shadow-lg)", zIndex: 200, overflow: "hidden" }}>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "16px 20px", borderBottom: "1px solid var(--app-border)" }}>
-          <h2 style={{ margin: 0, fontSize: 16, fontWeight: 600 }}>{title}</h2>
-          <IconButton icon={<XMarkIcon style={{ width: 16, height: 16 }} />} label="Close" onClick={onClose} />
-        </div>
-        <div style={{ padding: 20 }}>{children}</div>
-      </div>
-    </>
-  );
-}
-
-const listWrap = {
-  marginTop: 16,
-  display: "flex",
-  flexDirection: "column",
-  gap: 8,
-};
-
-const sprintRow = {
-  display: "flex",
-  alignItems: "center",
-  gap: 16,
-  padding: "16px 20px",
-  background: "var(--app-surface)",
-  border: "1px solid var(--app-border)",
-  borderRadius: 4,
-  textAlign: "left",
-  cursor: "pointer",
-  fontFamily: "inherit",
-};
-
-const goalText = {
-  margin: "4px 0",
-  fontSize: 13,
-  color: "var(--app-muted)",
-  display: "-webkit-box",
-  WebkitLineClamp: 2,
-  WebkitBoxOrient: "vertical",
-  overflow: "hidden",
-};
-
-const dateRow = {
-  display: "inline-flex",
-  alignItems: "center",
-  gap: 4,
-  fontSize: 12,
-  color: "var(--app-muted)",
-};

@@ -1,6 +1,6 @@
 import { Fragment } from "react";
 import { Dialog } from "@headlessui/react";
-import { MagnifyingGlassIcon, XMarkIcon } from "@heroicons/react/24/outline";
+import { ArrowTurnDownRightIcon, BugAntIcon, CheckCircleIcon, DocumentTextIcon, MagnifyingGlassIcon, RectangleGroupIcon, XMarkIcon } from "@heroicons/react/24/outline";
 import { Link, NavLink } from "react-router-dom";
 import { Avatar, IconButton, Lozenge } from "./atlas";
 import "../styles/projectWorkspace.css";
@@ -91,18 +91,65 @@ export function matchesWorkQuery(issue, query) {
     .some((value) => String(value || "").toLowerCase().includes(term));
 }
 
+const issueTypes = {
+  bug: ["Bug", BugAntIcon],
+  epic: ["Epic", RectangleGroupIcon],
+  story: ["Story", DocumentTextIcon],
+  subtask: ["Subtask", ArrowTurnDownRightIcon],
+  task: ["Task", CheckCircleIcon],
+};
+
+function orderIssueRows(issues) {
+  const byId = new Map(issues.map((issue) => [String(issue.id), issue]));
+  const children = new Map();
+  const roots = [];
+  for (const issue of issues) {
+    const parentId = String(issue.parent_issue_id);
+    if (byId.has(parentId) && parentId !== String(issue.id)) {
+      if (!children.has(parentId)) children.set(parentId, []);
+      children.get(parentId).push(issue);
+    } else {
+      roots.push(issue);
+    }
+  }
+
+  const rows = [];
+  const seen = new Set();
+  for (const root of [...roots, ...issues]) {
+    const branch = [[root, 0]];
+    while (branch.length) {
+      const [issue, depth] = branch.pop();
+      const id = String(issue.id);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      rows.push({ issue, depth });
+      const next = children.get(id) || [];
+      for (let index = next.length - 1; index >= 0; index -= 1) {
+        branch.push([next[index], depth + 1]);
+      }
+    }
+  }
+  return rows;
+}
+
 export function WorkIssueList({ issues, empty = "No issues yet.", renderAction, onDragStart, onDragEnd }) {
   if (!issues.length) return <p className="pw-empty">{empty}</p>;
   return (
     <ul className="pw-issues">
-      {issues.map((issue) => {
+      {orderIssueRows(issues).map(({ issue, depth }) => {
         const assignee = issue.assignee_name || issue.assignee || "Unassigned";
+        const [type, TypeIcon] = issueTypes[issue.issue_type] || issueTypes.task;
         return (
           <li className="pw-issue-row" key={issue.id} draggable={onDragStart ? true : undefined}
             onDragStart={onDragStart ? (event) => onDragStart(event, issue) : undefined} onDragEnd={onDragEnd}>
-            <Link className="pw-issue-link" to={`/issues/${issue.id}`}>
-              <span className="pw-key">{issue.key || `#${issue.id}`}</span>
-              <span>{issue.title || issue.summary || "Untitled issue"}</span>
+            <Link className="pw-issue-link" to={`/issues/${issue.id}`} style={{ "--pw-issue-depth": Math.min(depth, 3) }}>
+              <span className="pw-issue-type" data-type={issue.issue_type || "task"} role="img" aria-label={type}>
+                <TypeIcon width={15} aria-hidden="true" />
+              </span>
+              <span className="pw-issue-identity">
+                <span className="pw-key">{issue.key || `#${issue.id}`}</span>
+                <span>{issue.title || issue.summary || "Untitled issue"}</span>
+              </span>
             </Link>
             <div className="pw-issue-meta">
               {issue.status && <Lozenge status={issue.status}>{String(issue.status).replaceAll("_", " ")}</Lozenge>}
